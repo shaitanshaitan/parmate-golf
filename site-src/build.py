@@ -170,7 +170,11 @@ def main():
         sync_courses(sys.argv[sys.argv.index('--sync-courses')+1])
     check_examples()
     env = Environment(loader=FileSystemLoader(os.path.join(HERE, 'templates')), autoescape=True, trim_blocks=False)
-    version = datetime.date.today().strftime('%Y%m%d')
+    import hashlib
+    h = hashlib.sha1()
+    for fn in ('site.css', 'site.js'):
+        h.update(open(os.path.join(ROOT, 'assets', fn), 'rb').read())
+    version = h.hexdigest()[:10]   # changes whenever the CSS or JS changes, so browsers fetch the new files
     year = datetime.date.today().year
     cdata = json.load(open(os.path.join(HERE, 'data', 'courses.json'), encoding='utf-8'))
     written, sitemap = [], []

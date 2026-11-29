@@ -1,5 +1,5 @@
 {% macro course_form(t) -%}
-<form class="req" name="course-request" method="POST" action="{{ t.home }}?sent=course-request#courses" data-netlify="true" netlify-honeypot="bot-field" novalidate>
+<form class="req" name="course-request" data-toast="{{ t.cf_toast }}" method="POST" action="{{ t.home }}?sent=course-request#courses" data-netlify="true" data-ajax netlify-honeypot="bot-field" novalidate>
   <input type="hidden" name="form-name" value="course-request">
   <input type="hidden" name="subject" value="Parmate course request" data-prefix="Course request: ">
   <input type="hidden" name="language" value="{{ t.lang }}">
@@ -43,7 +43,7 @@
       <h2 id="{{ id }}-title">{{ t.nl_title }}</h2>
       <p>{{ t.nl_lede }}</p>
     </div>
-    <form class="news-form" name="newsletter" method="POST" action="{{ t.home }}?sent=newsletter#{{ id }}" data-netlify="true" netlify-honeypot="bot-field" novalidate>
+    <form class="news-form" name="newsletter" data-toast="{{ t.nl_toast }}" method="POST" action="{{ t.home }}?sent=newsletter#{{ id }}" data-netlify="true" data-ajax netlify-honeypot="bot-field" novalidate>
       <input type="hidden" name="form-name" value="newsletter">
       <input type="hidden" name="language" value="{{ t.lang }}">
       <p hidden><label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off"></label></p>
