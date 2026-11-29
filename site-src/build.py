@@ -284,6 +284,11 @@ def main():
                 alternates=[], switch=None, jsonld=[], og_type='website', body_class='')
     write('/404.html', render('404.html', 'en', p404).replace('<meta name="theme-color"', '<meta name="robots" content="noindex">\n<meta name="theme-color"'))
 
+    # newsletter confirmed: MailerLite sends people here after the double opt-in click (bilingual, not in sitemap)
+    pconf = dict(title='Subscribed | Je bent aangemeld | Parmate', description='Your Parmate newsletter subscription is confirmed.', path='/newsletter/confirmed/', xdefault='/newsletter/confirmed/',
+                 alternates=[], switch=None, jsonld=[], og_type='website', body_class='')
+    write('/newsletter/confirmed/', render('confirmed.html', 'nl', pconf).replace('<meta name="theme-color"', '<meta name="robots" content="noindex">\n<meta name="theme-color"'))
+
     # sitemap with hreflang alternates
     today = datetime.date.today().isoformat()
     sm = ['<?xml version="1.0" encoding="UTF-8"?>',
