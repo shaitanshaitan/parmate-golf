@@ -23,9 +23,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/site.css?v=20261128">
+<link rel="stylesheet" href="/assets/site.css?v=5a973f5c58">
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "CollectionPage", "inLanguage": "en", "mainEntity": {"@type": "ItemList", "itemListElement": [{"@type": "ListItem", "name": "Bernardus Golf", "position": 1, "url": "https://parmate.golf/courses/bernardus-golf/"}, {"@type": "ListItem", "name": "De Zaanse", "position": 2, "url": "https://parmate.golf/courses/de-zaanse/"}, {"@type": "ListItem", "name": "Golf \u0026 Countryclub Liemeer", "position": 3, "url": "https://parmate.golf/courses/golf-countryclub-liemeer/"}, {"@type": "ListItem", "name": "Golf Amsteldijk", "position": 4, "url": "https://parmate.golf/courses/golf-amsteldijk/"}, {"@type": "ListItem", "name": "Golfbaan Bentwoud", "position": 5, "url": "https://parmate.golf/courses/golfbaan-bentwoud/"}, {"@type": "ListItem", "name": "Golfbaan De Hooge Rotterdamsche", "position": 6, "url": "https://parmate.golf/courses/golfbaan-de-hooge-rotterdamsche/"}, {"@type": "ListItem", "name": "Golfbaan Dirkshorn", "position": 7, "url": "https://parmate.golf/courses/golfbaan-dirkshorn/"}, {"@type": "ListItem", "name": "Golfbaan Het Rijk van Nunspeet", "position": 8, "url": "https://parmate.golf/courses/golfbaan-het-rijk-van-nunspeet/"}, {"@type": "ListItem", "name": "Golfbaan Spaarnwoude", "position": 9, "url": "https://parmate.golf/courses/golfbaan-spaarnwoude/"}, {"@type": "ListItem", "name": "Golfbaan Waterland-Amsterdam", "position": 10, "url": "https://parmate.golf/courses/golfbaan-waterland-amsterdam/"}, {"@type": "ListItem", "name": "Golfcentrum De Hoge Dijk", "position": 11, "url": "https://parmate.golf/courses/golfcentrum-de-hoge-dijk/"}, {"@type": "ListItem", "name": "Golfclub Bergvliet", "position": 12, "url": "https://parmate.golf/courses/golfclub-bergvliet/"}, {"@type": "ListItem", "name": "Golfclub Bergvliet Par-3", "position": 13, "url": "https://parmate.golf/courses/golfclub-bergvliet-par-3/"}, {"@type": "ListItem", "name": "Golfpark De Purmer", "position": 14, "url": "https://parmate.golf/courses/golfpark-de-purmer/"}, {"@type": "ListItem", "name": "Golfpark Wilnis", "position": 15, "url": "https://parmate.golf/courses/golfpark-wilnis/"}, {"@type": "ListItem", "name": "Golfvereniging Regthuys", "position": 16, "url": "https://parmate.golf/courses/golfvereniging-regthuys/"}, {"@type": "ListItem", "name": "Heemskerkse Golfclub", "position": 17, "url": "https://parmate.golf/courses/heemskerkse-golfclub/"}, {"@type": "ListItem", "name": "Prise d\u0027Eau Golf", "position": 18, "url": "https://parmate.golf/courses/prise-d-eau-golf/"}, {"@type": "ListItem", "name": "The Dutch", "position": 19, "url": "https://parmate.golf/courses/the-dutch/"}], "numberOfItems": 19}, "name": "Golf courses in Parmate", "url": "https://parmate.golf/courses/"}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "item": "https://parmate.golf/", "name": "Parmate", "position": 1}, {"@type": "ListItem", "item": "https://parmate.golf/courses/", "name": "Courses", "position": 2}]}]}</script>
-<script src="/assets/site.js?v=20261128" defer></script>
+<script src="/assets/site.js?v=5a973f5c58" defer></script>
 </head>
 <body class="">
 <a class="skip" href="#main">Skip to content</a>
@@ -82,7 +82,7 @@
       <h2>Your course not in the list?</h2>
       <p>Tell us where you play and we will add it. You can also add a course yourself in the app, under Choose Course.</p>
     </div>
-    <form class="req" name="course-request" method="POST" action="/?sent=course-request#courses" data-netlify="true" netlify-honeypot="bot-field" novalidate>
+    <form class="req" name="course-request" data-toast="Thanks, your course request is on its way." method="POST" action="/?sent=course-request#courses" data-netlify="true" data-ajax netlify-honeypot="bot-field" novalidate>
   <input type="hidden" name="form-name" value="course-request">
   <input type="hidden" name="subject" value="Parmate course request" data-prefix="Course request: ">
   <input type="hidden" name="language" value="en">
@@ -125,7 +125,7 @@
       <h2 id="newsletter-title">Stay in the loop</h2>
       <p>New courses, new game modes and the odd scramble tip. One email when there is news, never more than once a month.</p>
     </div>
-    <form class="news-form" name="newsletter" method="POST" action="/?sent=newsletter#newsletter" data-netlify="true" netlify-honeypot="bot-field" novalidate>
+    <form class="news-form" name="newsletter" data-toast="You are subscribed. Check your inbox to confirm your email." method="POST" action="/?sent=newsletter#newsletter" data-netlify="true" data-ajax netlify-honeypot="bot-field" novalidate>
       <input type="hidden" name="form-name" value="newsletter">
       <input type="hidden" name="language" value="en">
       <p hidden><label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off"></label></p>
@@ -146,7 +146,7 @@
       </div>
       <div class="sent" role="status" tabindex="-1">
         <h3>You are on the list</h3>
-        <p>Thanks. The next Parmate news lands in your inbox.</p>
+        <p>Thanks! We have sent you an email: click the link in it to confirm, and the next Parmate news lands in your inbox.</p>
       </div>
     </form>
   </div>

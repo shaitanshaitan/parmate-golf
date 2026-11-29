@@ -23,9 +23,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/assets/site.css?v=20261128">
+<link rel="stylesheet" href="/assets/site.css?v=5a973f5c58">
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@id": "https://parmate.golf/#org", "@type": "Organization", "address": {"@type": "PostalAddress", "addressCountry": "NL", "addressLocality": "Amsterdam"}, "brand": {"@id": "https://parmate.golf/#app"}, "email": "info@parmate.golf", "identifier": {"@type": "PropertyValue", "propertyID": "KvK", "value": "98566903"}, "logo": "https://parmate.golf/assets/crown-180.png", "name": "The Ninth Tee", "sameAs": ["https://www.instagram.com/play.parmate.golf/"], "url": "https://parmate.golf/"}, {"@id": "https://parmate.golf/#app", "@type": "SoftwareApplication", "alternateName": "Parmate golf", "applicationCategory": "SportsApplication", "areaServed": {"@type": "Country", "name": "Netherlands"}, "description": "Free golf web app that works out WHS scramble team handicaps, keeps score and runs team and 1vs1 match play for golf courses in the Netherlands.", "featureList": ["WHS scramble team handicap for 2, 3 or 4 players", "Team Round", "Team Match", "1vs1 match play, net or gross", "Solo Round in stroke play or Stableford", "Live scoring between buddies", "Green distances on selected courses"], "image": "https://parmate.golf/assets/og-image.jpg", "inLanguage": ["en", "nl"], "name": "Parmate", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "operatingSystem": "Android, iOS, web browser", "publisher": {"@id": "https://parmate.golf/#org"}, "sameAs": ["https://www.instagram.com/play.parmate.golf/"], "screenshot": ["https://parmate.golf/assets/screens/trresult.webp", "https://parmate.golf/assets/screens/trscore.webp"], "url": "https://play.parmate.golf/"}, {"@id": "https://parmate.golf/#website", "@type": "WebSite", "inLanguage": ["en", "nl"], "name": "Parmate", "publisher": {"@id": "https://parmate.golf/#org"}, "url": "https://parmate.golf/"}, {"@id": "https://parmate.golf/#founder", "@type": "Person", "jobTitle": "Founder of Parmate", "name": "Robbie", "worksFor": {"@id": "https://parmate.golf/#org"}}, {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Setting up rounds, the team handicap, scoring and saving your rounds are free. A few extras, like the hole map, are part of Parmate Pro, which you can upgrade to inside the app."}, "name": "Is Parmate free?"}, {"@type": "Question", "acceptedAnswer": {"@type": "Answer", "text": "It calculates each player\u2019s course handicap from their handicap index and the rating, slope and par of the tee they play. Then it sorts the players from low to high and applies the scramble allowance, 35/15 for a team of two by default as the WHS recommends. You can also set your own percentages. Read the full guide."}, "name": "How does Parmate work out a scramble team handicap?"}, {"@type": "Question", "acceptedAnswer": {"@type": "Answer", "text": "In a net match each player gets 100% of their course handicap. The player with the lowest handicap plays off zero and the other gets the difference, one stroke on each hole from stroke index 1 upwards. How match play strokes work."}, "name": "How are handicap strokes given in a 1vs1 match?"}, {"@type": "Question", "acceptedAnswer": {"@type": "Answer", "text": "Golf courses in the Netherlands for now, with more on the way. See the course list. Missing yours? Ask for your course or add it yourself in the app."}, "name": "Which courses are in Parmate?"}, {"@type": "Question", "acceptedAnswer": {"@type": "Answer", "text": "You sign in with Google or with your email address. That way your rounds, teams and buddies are saved and you can play live matches with friends."}, "name": "Do I need an account?"}, {"@type": "Question", "acceptedAnswer": {"@type": "Answer", "text": "Parmate runs in the browser on any phone. It is built and tested on Android. iPhone should work, but has not been fully tested yet. Let us know if you run into anything."}, "name": "Does it work on iPhone?"}, {"@type": "Question", "acceptedAnswer": {"@type": "Answer", "text": "The app and this website are in English and Dutch. Bekijk de Nederlandse website."}, "name": "Which languages does Parmate speak?"}]}]}</script>
-<script src="/assets/site.js?v=20261128" defer></script>
+<script src="/assets/site.js?v=5a973f5c58" defer></script>
 </head>
 <body class="home">
 <a class="skip" href="#main">Skip to content</a>
@@ -192,7 +192,7 @@
       <p>Every course in Parmate has its rating, slope and par per tee checked against the official course handicap tables, for men and for women, for every loop. That is what makes the team handicap right.</p>
       <p>Tell us where you play and we will add it. You can also add a course yourself in the app, under Choose Course. <a href="/courses/">See all courses in Parmate.</a></p>
     </div>
-    <form class="req" name="course-request" method="POST" action="/?sent=course-request#courses" data-netlify="true" netlify-honeypot="bot-field" novalidate>
+    <form class="req" name="course-request" data-toast="Thanks, your course request is on its way." method="POST" action="/?sent=course-request#courses" data-netlify="true" data-ajax netlify-honeypot="bot-field" novalidate>
   <input type="hidden" name="form-name" value="course-request">
   <input type="hidden" name="subject" value="Parmate course request" data-prefix="Course request: ">
   <input type="hidden" name="language" value="en">
@@ -264,7 +264,7 @@
       <h2 id="newsletter-title">Stay in the loop</h2>
       <p>New courses, new game modes and the odd scramble tip. One email when there is news, never more than once a month.</p>
     </div>
-    <form class="news-form" name="newsletter" method="POST" action="/?sent=newsletter#newsletter" data-netlify="true" netlify-honeypot="bot-field" novalidate>
+    <form class="news-form" name="newsletter" data-toast="You are subscribed. Check your inbox to confirm your email." method="POST" action="/?sent=newsletter#newsletter" data-netlify="true" data-ajax netlify-honeypot="bot-field" novalidate>
       <input type="hidden" name="form-name" value="newsletter">
       <input type="hidden" name="language" value="en">
       <p hidden><label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off"></label></p>
@@ -285,7 +285,7 @@
       </div>
       <div class="sent" role="status" tabindex="-1">
         <h3>You are on the list</h3>
-        <p>Thanks. The next Parmate news lands in your inbox.</p>
+        <p>Thanks! We have sent you an email: click the link in it to confirm, and the next Parmate news lands in your inbox.</p>
       </div>
     </form>
   </div>

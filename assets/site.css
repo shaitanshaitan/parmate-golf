@@ -333,3 +333,7 @@ table.data tbody th{font-weight:600}
   .grid input{width:3.4em;font-size:16px;padding:5px 6px}
   .card-foot{padding:16px 14px}
 }
+
+/* toast after a form is sent */
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);width:max-content;max-width:min(calc(100vw - 32px),460px);background:var(--pine);color:#fff;border-left:5px solid var(--flag);border-radius:10px;padding:14px 18px;font:600 15.5px/1.4 var(--body);box-shadow:0 14px 34px -10px rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:50}
+.toast.show{opacity:1;transform:translate(-50%,0)}

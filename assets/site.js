@@ -66,13 +66,28 @@
     build();
   }
 
+  /* Toast: a short message at the bottom of the screen after a form is sent. */
+  var toastEl = null, toastTimer = null;
+  function toast(msg){
+    if (!msg) return;
+    if (!toastEl){
+      toastEl = document.createElement('div');
+      toastEl.className = 'toast'; toastEl.setAttribute('role', 'status'); toastEl.setAttribute('aria-live', 'polite');
+      document.body.appendChild(toastEl);
+    }
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toastEl.classList.remove('show'); }, 6000);
+  }
+
   /* Forms (Netlify Forms): course requests and the newsletter. Each form sends from the page
      and swaps to its thank you panel. Required fields carry data-required. */
-  document.querySelectorAll('form[data-netlify]').forEach(function(f){
+  document.querySelectorAll('form[data-ajax]').forEach(function(f){
     var fields = f.querySelector('.form-fields'), sent = f.querySelector('.sent'), err = f.querySelector('.form-err');
     var btn = f.querySelector('button[type="submit"]'), label = btn ? btn.textContent : '';
     var subject = f.querySelector('input[name="subject"]');
-    var show = function(){ fields.hidden = true; sent.classList.add('show'); sent.focus(); };
+    var show = function(){ fields.hidden = true; sent.classList.add('show'); sent.focus({preventScroll: true}); try { sent.scrollIntoView({block: 'center', behavior: 'smooth'}); } catch(e){} toast(f.getAttribute('data-toast')); };
     if (new RegExp('[?&]sent=' + f.getAttribute('name') + '(&|$)').test(location.search)) show();
     f.addEventListener('submit', function(e){
       e.preventDefault();
