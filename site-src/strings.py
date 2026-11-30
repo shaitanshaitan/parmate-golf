@@ -158,7 +158,7 @@ HOME = {
         where_p1='Every course in Parmate has its rating, slope and par per tee checked against the official course handicap tables, for men and for women, for every loop. That is what makes the team handicap right.',
         where_list='See all courses in Parmate.',
         inst_title='Get Parmate on your phone',
-        inst_lede='Parmate runs straight from your browser and installs to your home screen like any other app. No app store, no download to wait for.',
+        inst_lede='Parmate runs straight from your browser and installs to your home screen like any other app.',
         android=['Open <a href="https://play.parmate.golf/">play.parmate.golf</a> in Chrome.', 'Tap the menu (three dots) at the top right.', 'Tap Install app, or Add to Home screen.'],
         iphone=['Open <a href="https://play.parmate.golf/">play.parmate.golf</a> in Safari.', 'Tap the Share button at the bottom.', 'Tap Add to Home Screen.'],
         iphone_note='Parmate is built and tested on Android. iPhone should work fine, but has not been fully tested yet.',
