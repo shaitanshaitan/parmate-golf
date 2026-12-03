@@ -178,7 +178,7 @@ HOME = {
     'nl': dict(
         title='Parmate: gratis app voor je WHS scramble teamhandicap en matchplay',
         description='Bereken je WHS scramble teamhandicap in minder dan een minuut, houd de score bij en speel team- of 1vs1 matches. Gratis golf web app voor Nederlandse banen.',
-        h1='Scramble golf zonder complexe handicap berekeningen.',
+        h1='Scramble golf zonder complexe handicap <span class="word">bereke\u00adningen.</span>',
         h_lede='Parmate berekent in minder dan een minuut een WHS correcte teamhandicap, houdt de score van je flight bij en laat zien wie er gewonnen heeft. Gratis, op je telefoon.',
         h_note='Parmate heeft voorlopig golfbanen in Nederland. Er komen meer landen bij.', h_note_link='Mis je jouw baan?',
         alt_home='Parmate startscherm met een spelersprofiel, recente teamrondes en de Play Golf knop',
