@@ -1,0 +1,135 @@
+/* Parmate Scramble Manager · data layer
+ * One small API over two backends:
+ *   firebase  the test Firebase project (real sign-in, syncs between phones)
+ *   local     in-browser memory, shared between tabs of one browser (?local=1)
+ *             for quick demos without signing in, and for the automated tests
+ * Paths are plain strings: "groups/g1/events/e1".
+ */
+(function () {
+  'use strict';
+  var params = new URLSearchParams(location.search);
+  if (params.get('local') === '1') localStorage.setItem('pm_mode', 'local');
+  if (params.get('local') === '0') localStorage.removeItem('pm_mode');
+  var MODE = localStorage.getItem('pm_mode') === 'local' ? 'local' : 'firebase';
+
+  function slug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+  function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
+  function parent(path) { return path.split('/').slice(0, -1).join('/'); }
+  function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function setDotted(obj, key, val) {
+    var parts = key.split('.'), o = obj;
+    for (var i = 0; i < parts.length - 1; i++) { if (typeof o[parts[i]] !== 'object' || o[parts[i]] === null) o[parts[i]] = {}; o = o[parts[i]]; }
+    if (val && val.__delete) delete o[parts[parts.length - 1]]; else o[parts[parts.length - 1]] = val;
+  }
+  function getField(obj, key) { return key.split('.').reduce(function (o, k) { return o == null ? undefined : o[k]; }, obj); }
+  function matches(doc, where) {
+    if (!where) return true;
+    var v = getField(doc, where[0]);
+    if (where[1] === '==') return v === where[2];
+    if (where[1] === 'array-contains') return Array.isArray(v) && v.indexOf(where[2]) >= 0;
+    return true;
+  }
+  function deepMerge(a, b) {
+    var out = clone(a) || {};
+    Object.keys(b).forEach(function (k) {
+      if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && !b[k].__delete && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) out[k] = deepMerge(out[k], b[k]);
+      else if (b[k] && b[k].__delete) delete out[k];
+      else out[k] = clone(b[k]);
+    });
+    return out;
+  }
+
+  /* ───────────── local backend ───────────── */
+  function LocalBackend() {
+    var KEY = 'pm_local_db', store = {}, docL = [], colL = [], chan = null;
+    try { store = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { store = {}; }
+    try { chan = new BroadcastChannel('pm_local_db'); } catch (e) { chan = null; }
+    function persist() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} if (chan) chan.postMessage('changed'); }
+    function fire() {
+      docL.forEach(function (l) { var d = store[l.path]; l.cb(d ? Object.assign({ _id: l.path.split('/').pop() }, clone(d)) : null); });
+      colL.forEach(function (l) { l.cb(listCol(l.col, l.where)); });
+    }
+    if (chan) chan.onmessage = function () { try { store = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {} fire(); };
+    function listCol(col, where) {
+      var depth = col.split('/').length + 1, out = [];
+      Object.keys(store).forEach(function (p) {
+        if (p.indexOf(col + '/') === 0 && p.split('/').length === depth && matches(store[p], where))
+          out.push(Object.assign({ _id: p.split('/').pop() }, clone(store[p])));
+      });
+      return out;
+    }
+    function apply(op) {
+      if (op.type === 'delete') { delete store[op.path]; return; }
+      if (op.type === 'update') {
+        if (!store[op.path]) throw new Error('No document to update: ' + op.path);
+        var d = clone(store[op.path]); Object.keys(op.data).forEach(function (k) { setDotted(d, k, clone(op.data[k])); }); store[op.path] = d; return;
+      }
+      store[op.path] = op.merge && store[op.path] ? deepMerge(store[op.path], op.data) : deepMerge({}, op.data);
+    }
+    var me = null;
+    try { me = JSON.parse(sessionStorage.getItem('pm_local_user') || 'null'); } catch (e) { me = null; }
+    var authL = [];
+    return {
+      get: function (p) { var d = store[p]; return Promise.resolve(d ? Object.assign({ _id: p.split('/').pop() }, clone(d)) : null); },
+      list: function (c, w) { return Promise.resolve(listCol(c, w)); },
+      set: function (p, d, o) { apply({ type: 'set', path: p, data: d, merge: o && o.merge }); persist(); fire(); return Promise.resolve(); },
+      update: function (p, d) { try { apply({ type: 'update', path: p, data: d }); } catch (e) { return Promise.reject(e); } persist(); fire(); return Promise.resolve(); },
+      add: function (c, d) { var id = newId(); apply({ type: 'set', path: c + '/' + id, data: d }); persist(); fire(); return Promise.resolve(id); },
+      del: function (p) { apply({ type: 'delete', path: p }); persist(); fire(); return Promise.resolve(); },
+      batch: function (ops) { try { ops.forEach(apply); } catch (e) { return Promise.reject(e); } persist(); fire(); return Promise.resolve(); },
+      watchDoc: function (p, cb) { var l = { path: p, cb: cb }; docL.push(l); setTimeout(function () { var d = store[p]; cb(d ? Object.assign({ _id: p.split('/').pop() }, clone(d)) : null); }, 0); return function () { docL = docL.filter(function (x) { return x !== l; }); }; },
+      watchCol: function (c, cb, w) { var l = { col: c, cb: cb, where: w }; colL.push(l); setTimeout(function () { cb(listCol(c, w)); }, 0); return function () { colL = colL.filter(function (x) { return x !== l; }); }; },
+      auth: {
+        current: function () { return me; },
+        onChange: function (cb) { authL.push(cb); setTimeout(function () { cb(me); }, 0); },
+        signInName: function (name, email) {
+          me = { uid: 'local-' + slug(name), displayName: name, email: email || (slug(name) + '@demo.local') };
+          sessionStorage.setItem('pm_local_user', JSON.stringify(me)); authL.forEach(function (cb) { cb(me); }); return Promise.resolve(me);
+        },
+        signOut: function () { me = null; sessionStorage.removeItem('pm_local_user'); authL.forEach(function (cb) { cb(null); }); return Promise.resolve(); }
+      },
+      reset: function () { store = {}; persist(); fire(); }
+    };
+  }
+
+  /* ───────────── firebase backend (compat SDK) ───────────── */
+  function FirebaseBackend() {
+    var app = firebase.apps.length ? firebase.app() : firebase.initializeApp(window.PM_CONFIG.firebase);
+    if (app.options.projectId !== window.PM_CONFIG.expectedProjectId) throw new Error('Wrong Firebase project');
+    var db = firebase.firestore(), auth = firebase.auth();
+    function wrap(snap) { return snap.exists ? Object.assign({ _id: snap.id }, snap.data()) : null; }
+    function q(c, w) { var r = db.collection(c); return w ? r.where(w[0], w[1], w[2]) : r; }
+    function toFs(data) { // {__delete:true} → FieldValue.delete()
+      var out = {}; Object.keys(data).forEach(function (k) { var v = data[k]; out[k] = v && v.__delete ? firebase.firestore.FieldValue.delete() : v; }); return out;
+    }
+    return {
+      get: function (p) { return db.doc(p).get().then(wrap); },
+      list: function (c, w) { return q(c, w).get().then(function (s) { return s.docs.map(wrap); }); },
+      set: function (p, d, o) { return db.doc(p).set(d, { merge: !!(o && o.merge) }); },
+      update: function (p, d) { return db.doc(p).update(toFs(d)); },
+      add: function (c, d) { return db.collection(c).add(d).then(function (r) { return r.id; }); },
+      del: function (p) { return db.doc(p).delete(); },
+      batch: function (ops) {
+        var b = db.batch();
+        ops.forEach(function (op) {
+          var r = db.doc(op.path);
+          if (op.type === 'delete') b.delete(r); else if (op.type === 'update') b.update(r, toFs(op.data)); else b.set(r, op.data, { merge: !!op.merge });
+        });
+        return b.commit();
+      },
+      watchDoc: function (p, cb) { return db.doc(p).onSnapshot(function (s) { cb(wrap(s)); }, function (e) { console.warn('watch', p, e); }); },
+      watchCol: function (c, cb, w) { return q(c, w).onSnapshot(function (s) { cb(s.docs.map(wrap)); }, function (e) { console.warn('watch', c, e); }); },
+      auth: {
+        current: function () { var u = auth.currentUser; return u ? { uid: u.uid, displayName: u.displayName || (u.email || '').split('@')[0], email: u.email } : null; },
+        onChange: function (cb) { auth.onAuthStateChanged(function (u) { cb(u ? { uid: u.uid, displayName: u.displayName || (u.email || '').split('@')[0], email: u.email } : null); }); },
+        signInGoogle: function () { return auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); },
+        signInEmail: function (e, p) { return auth.signInWithEmailAndPassword(e, p); },
+        signUpEmail: function (e, p, name) { return auth.createUserWithEmailAndPassword(e, p).then(function (c) { return name ? c.user.updateProfile({ displayName: name }) : null; }); },
+        signOut: function () { return auth.signOut(); }
+      }
+    };
+  }
+
+  var backend = MODE === 'local' ? LocalBackend() : FirebaseBackend();
+  window.PMDB = Object.assign({ mode: MODE, newId: newId, slug: slug, DELETE: { __delete: true }, now: function () { return Date.now(); } }, backend);
+})();
