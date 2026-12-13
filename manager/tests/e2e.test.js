@@ -43,8 +43,9 @@ async function shot(p, n) { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${St
   console.log('Player Robbie (organizer as player): register');
   const P1 = await open('play/?local=1', PHONE);
   await P1.fill('#ln', 'Robbie B.'); await P1.click('#lgo');
-  await P1.waitForSelector('a[href="#t"]'); await shot(P1, 'player-menu');
-  await P1.click('a[href="#t"]');
+  await P1.waitForSelector('[data-open]'); await shot(P1, 'player-tournaments');
+  ok(await P1.$('#jc') !== null, 'player link lands on Tournaments (groups + join)');
+  await P1.click('[data-open]');
   await P1.waitForSelector('#in'); await shot(P1, 'player-register');
   await P1.click('#in'); await P1.waitForFunction(() => document.body.innerText.toLowerCase().includes('✓ i\'m in'));
   ok(true, 'Robbie is in');
@@ -52,7 +53,7 @@ async function shot(p, n) { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${St
   console.log('Player Sanne: join with code, admin approves');
   const P2 = await open('play/?local=1', PHONE);
   await P2.fill('#ln', 'Sanne P.'); await P2.click('#lgo');
-  await P2.click('a[href="#t"]'); await P2.waitForSelector('#jc');
+  await P2.waitForSelector('#jc');
   await P2.fill('#jc', 'ZZZZZ'); await P2.fill('#jh', '22,3'); await P2.selectOption('#jg', 'F'); await P2.click('#jgo');
   await P2.waitForFunction(() => document.body.innerText.includes('Code not found'));
   ok(true, 'wrong code rejected');

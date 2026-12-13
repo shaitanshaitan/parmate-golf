@@ -7,7 +7,7 @@
   var D = window.PMDB, M = window.PMModel, C = window.PMCore, U = window.PMUI;
   var esc = U.esc, $ = function (s) { return document.querySelector(s); };
   var PKEY = 'pm_pending_scores';
-  var S = { user: null, route: 'menu', groups: [], gid: null, group: null, me: null, members: [], events: [], ev: null, entries: [], flights: [],
+  var S = { user: null, route: 't', groups: [], gid: null, group: null, me: null, members: [], events: [], ev: null, entries: [], flights: [],
     scores: [], pins: [], feed: [], myAvail: null, course: null, un: [], unE: [], boardFmt: null, sheet: null, season: null, pending: loadPending(), syncWarn: false };
 
   /* ───────── offline-safe score queue (same idea as Live 1vs1) ───────── */
@@ -82,7 +82,7 @@
 
   /* ───────── routing ───────── */
   function go(r) { if (location.hash !== '#' + r) location.hash = r; else { S.route = r; render(); } }
-  window.addEventListener('hashchange', function () { S.route = location.hash.slice(1) || 'menu'; S.sheet = null; render(); });
+  window.addEventListener('hashchange', function () { S.route = location.hash.slice(1) || 't'; S.sheet = null; render(); });
 
   /* ───────── shell pieces ───────── */
   function head(title, sub, back, tabs) {
@@ -115,8 +115,7 @@
   /* P1 tournaments list + join, P2 pending */
   function vList() {
     var appr = S.groups.filter(function (g) { return g.status === 'approved'; }), pend = S.groups.filter(function (g) { return g.status === 'pending'; });
-    if (appr.length === 1 && !pend.length && !sessionStorage.getItem('pm_list_seen')) { sessionStorage.setItem('pm_list_seen', '1'); openGroup(appr[0].gid); setTimeout(function () { go('group'); }); }
-    return page(head('Tournaments', 'Your golf groups', 'menu'),
+    return page(head('Tournaments', 'Your golf groups', null),
       appr.map(function (g) { return '<button class="p-card row" data-open="' + g.gid + '" style="border:none;text-align:left;cursor:pointer;width:100%">' + U.av(g.name, 42) + '<div style="flex:1"><b>' + esc(g.name) + '</b><div class="small muted">Member</div></div><span style="font-size:22px;color:var(--brand)">›</span></button>'; }).join('') +
       pend.map(function (g) { return '<button class="p-card row" data-open="' + g.gid + '" style="border:none;text-align:left;cursor:pointer;width:100%">' + U.av(g.name, 42) + '<div style="flex:1"><b>' + esc(g.name) + '</b><div class="small" style="color:#6b5500">Waiting for approval</div></div></button>'; }).join('') +
       '<div class="p-card col"><h2>Join a group</h2><p class="muted small" style="margin:0">Enter the 5-letter code your organizer shared.</p>' +
@@ -369,7 +368,7 @@
     });
   }
 
-  S.route = location.hash.slice(1) || 'menu';
+  S.route = location.hash.slice(1) || 't';
   D.auth.onChange(function (u) {
     S.user = u; clear(S.un); clear(S.unE); S.gid = null; S.me = null;
     if (!u) { render(); return; }
