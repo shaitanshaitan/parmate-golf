@@ -44,6 +44,8 @@
     var KEY = 'pm_local_db', store = {}, docL = [], colL = [], chan = null;
     try { store = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { store = {}; }
     try { chan = new BroadcastChannel('pm_local_db'); } catch (e) { chan = null; }
+    // Re-read the shared copy before every write, so a write from another tab is never overwritten.
+    function fresh() { try { store = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {} }
     function persist() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} if (chan) chan.postMessage('changed'); }
     function fire() {
       docL.forEach(function (l) { var d = store[l.path]; l.cb(d ? Object.assign({ _id: l.path.split('/').pop() }, clone(d)) : null); });
@@ -70,13 +72,13 @@
     try { me = JSON.parse(sessionStorage.getItem('pm_local_user') || 'null'); } catch (e) { me = null; }
     var authL = [];
     return {
-      get: function (p) { var d = store[p]; return Promise.resolve(d ? Object.assign({ _id: p.split('/').pop() }, clone(d)) : null); },
-      list: function (c, w) { return Promise.resolve(listCol(c, w)); },
-      set: function (p, d, o) { apply({ type: 'set', path: p, data: d, merge: o && o.merge }); persist(); fire(); return Promise.resolve(); },
-      update: function (p, d) { try { apply({ type: 'update', path: p, data: d }); } catch (e) { return Promise.reject(e); } persist(); fire(); return Promise.resolve(); },
-      add: function (c, d) { var id = newId(); apply({ type: 'set', path: c + '/' + id, data: d }); persist(); fire(); return Promise.resolve(id); },
-      del: function (p) { apply({ type: 'delete', path: p }); persist(); fire(); return Promise.resolve(); },
-      batch: function (ops) { try { ops.forEach(apply); } catch (e) { return Promise.reject(e); } persist(); fire(); return Promise.resolve(); },
+      get: function (p) { fresh(); var d = store[p]; return Promise.resolve(d ? Object.assign({ _id: p.split('/').pop() }, clone(d)) : null); },
+      list: function (c, w) { fresh(); return Promise.resolve(listCol(c, w)); },
+      set: function (p, d, o) { fresh(); apply({ type: 'set', path: p, data: d, merge: o && o.merge }); persist(); fire(); return Promise.resolve(); },
+      update: function (p, d) { fresh(); try { apply({ type: 'update', path: p, data: d }); } catch (e) { return Promise.reject(e); } persist(); fire(); return Promise.resolve(); },
+      add: function (c, d) { var id = newId(); fresh(); apply({ type: 'set', path: c + '/' + id, data: d }); persist(); fire(); return Promise.resolve(id); },
+      del: function (p) { fresh(); apply({ type: 'delete', path: p }); persist(); fire(); return Promise.resolve(); },
+      batch: function (ops) { fresh(); try { ops.forEach(apply); } catch (e) { return Promise.reject(e); } persist(); fire(); return Promise.resolve(); },
       watchDoc: function (p, cb) { var l = { path: p, cb: cb }; docL.push(l); setTimeout(function () { var d = store[p]; cb(d ? Object.assign({ _id: p.split('/').pop() }, clone(d)) : null); }, 0); return function () { docL = docL.filter(function (x) { return x !== l; }); }; },
       watchCol: function (c, cb, w) { var l = { col: c, cb: cb, where: w }; colL.push(l); setTimeout(function () { cb(listCol(c, w)); }, 0); return function () { colL = colL.filter(function (x) { return x !== l; }); }; },
       auth: {

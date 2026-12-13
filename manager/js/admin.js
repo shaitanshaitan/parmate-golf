@@ -288,37 +288,91 @@
   }
 
   /* ───────── A4 flights ───────── */
+  var MAX_FLIGHT = 5;
   function vFlights() {
     var ev = S.ev; if (!ev || ev.status === 'poll') return shell('<h1>Flights</h1><div class="note">Open registration first.</div>');
     var ins = S.entries.filter(function (e) { return e.answer === 'in'; });
     var byId = {}; S.entries.forEach(function (e) { byId[e._id] = e; });
+    var editable = ev.status !== 'live' && ev.status !== 'done';
     var cards = S.flights.map(function (f) {
-      return '<section class="flight"><header><b style="font:700 18px Inter,sans-serif">' + esc(f.time) + '</b><span class="small">Flight ' + f.no + ' · hole ' + f.startHole + '</span></header><ul>' +
+      return '<section class="flight" data-fid="' + f._id + '" aria-label="Flight ' + f.no + '"><header><b style="font:700 18px Inter,sans-serif">' + esc(f.time) + '</b><span class="small">Flight ' + f.no + ' · hole ' + f.startHole + ' · ' + f.entryIds.length + '</span></header><ul>' +
         f.entryIds.map(function (id) {
-          var e = byId[id] || { name: id };
-          return '<li><span style="flex:1">' + esc(e.name) + (e.guest ? ' <span class="small muted">guest</span>' : '') + '</span><span class="small muted">' + e.hcp + ' · ' + (e.tee === 'Forward' ? 'R' : 'Y') + '</span>' +
-            (ev.status === 'live' ? '' : '<select data-move="' + id + '" aria-label="Move ' + esc(e.name) + '" style="min-height:32px;padding:2px 6px">' +
-              S.flights.map(function (x) { return '<option value="' + x._id + '"' + (x._id === f._id ? ' selected' : '') + '>F' + x.no + '</option>'; }).join('') + '</select>') + '</li>';
+          var e = byId[id] || { name: id, hcp: '' };
+          var open = editable && S.moveOpen === id;
+          return '<li data-eid="' + id + '"' + (editable ? ' class="dragitem"' : '') + '>' + (editable ? '<span class="grip" aria-hidden="true">⋮⋮</span>' : '') +
+            '<span style="flex:1;min-width:0">' + esc(e.name) + (e.guest ? ' <span class="small muted">guest</span>' : '') + '</span>' +
+            '<span class="small muted">' + (typeof e.hcp === 'number' ? e.hcp.toFixed(1) : esc(e.hcp)) + ' · ' + (e.tee === 'Forward' ? 'R' : 'Y') + '</span>' +
+            (editable ? '<button class="movebtn" data-moveopen="' + id + '" aria-expanded="' + open + '" aria-label="Move ' + esc(e.name) + ' to another flight">Move</button>' : '') + '</li>' +
+            (open ? '<li class="movemenu" role="group" aria-label="Move ' + esc(e.name) + ' to"><span class="small muted">Move to</span>' + S.flights.filter(function (x) { return x._id !== f._id; }).map(function (x) {
+              var full = x.entryIds.length >= MAX_FLIGHT;
+              return '<button class="chip" data-moveto="' + x._id + '" data-mid="' + id + '"' + (full ? ' disabled title="Full"' : '') + '>Flight ' + x.no + ' · ' + esc(x.time) + (full ? ' (full)' : '') + '</button>';
+            }).join('') + '</li>' : '');
         }).join('') + '</ul><div class="small muted" style="padding:0 16px 12px">' + (f.scorerName ? 'Scorer: ' + esc(f.scorerName) : 'No scorer yet: a player offers in the app') + '</div></section>';
     }).join('');
-    return shell('<div class="m-head"><div><h1>Flights</h1><p class="muted" style="margin:6px 0 0">' + ins.length + ' players · ' + (S.flights.length ? (ev.flightsPublished ? 'published' : 'not yet published') : 'not drawn yet') + '</p></div>' +
-      '<div class="row">' + (ev.status === 'live' ? '<span class="pill">Published, round live</span>' :
+    return shell('<div class="m-head"><div><h1>Flights</h1><p class="muted" style="margin:6px 0 0">' + ins.length + ' players · ' +
+      (S.flights.length ? (ev.flightsPublished ? 'published' : 'drawn at random · drag a name to move it · not yet published') : 'not drawn yet') + '</p></div>' +
+      '<div class="row">' + (!editable ? '<span class="pill">Published, round live</span>' :
         '<div class="field"><label for="fSize">Players per flight</label><select id="fSize">' + [2, 3, 4, 5].map(function (n) { return '<option' + (n === (ev.flightSize || 4) ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div>' +
         '<button class="btn sec" id="fDraw" style="align-self:flex-end">' + (S.flights.length ? 'Draw again' : 'Draw random flights') + '</button>' +
         (S.flights.length ? '<button class="btn" id="fPub" style="align-self:flex-end">Publish flights</button>' : '')) + '</div></div>' +
-      (S.flights.length ? '' : '<div class="note">Flights are drawn at random from the players who are in. Change one with the F-number next to a name.</div>') +
-      (ev.status !== 'live' && S.flights.length ? '<div class="note">Publishing locks the handicaps, starts the round and shows every player their flight.</div>' : '') +
+      (S.flights.length ? '' : '<div class="note">Flights are drawn at random from the players who are in. Afterwards you can drag a name to another flight.</div>') +
+      (editable && S.flights.length ? '<div class="note">Drag a name onto another flight, or use Move. Publishing locks the handicaps, starts the round and shows every player their flight.</div>' : '') +
       '<div class="grid">' + cards + '</div>');
+  }
+  function moveEntry(entryId, toFid) {
+    var to = S.flights.filter(function (f) { return f._id === toFid; })[0], from = S.flights.filter(function (f) { return f.entryIds.indexOf(entryId) >= 0; })[0];
+    if (!to || (from && from._id === toFid)) return;
+    if (to.entryIds.length >= MAX_FLIGHT) return U.toast('Flight ' + to.no + ' is full (' + MAX_FLIGHT + ' players)', true);
+    var e = S.entries.filter(function (x) { return x._id === entryId; })[0];
+    S.moveOpen = null;
+    M.moveToFlight(S.gid, S.ev, S.entries, S.flights, entryId, toFid).then(function () {
+      U.toast((e ? e.name : 'Player') + ' moved to flight ' + to.no);
+      if (from && from.entryIds.length - 1 < 2) U.toast('Flight ' + from.no + ' now has ' + (from.entryIds.length - 1) + ' player' + (from.entryIds.length - 1 === 1 ? '' : 's'), true);
+    }).catch(U.fail);
+  }
+  /* Drag and drop with pointer events: works with mouse, touch and pen. */
+  function startDrag(li, ev0) {
+    var id = li.dataset.eid, startX = ev0.clientX, startY = ev0.clientY, ghost = null, over = null, moved = false;
+    function target(x, y) { var el = document.elementFromPoint(x, y); return el && el.closest ? el.closest('.flight[data-fid]') : null; }
+    function onMove(e) {
+      if (!moved && Math.abs(e.clientX - startX) + Math.abs(e.clientY - startY) < 6) return;
+      if (!moved) {
+        moved = true; S.dragging = true; li.classList.add('dragging');
+        ghost = document.createElement('div'); ghost.className = 'drag-ghost'; ghost.textContent = li.querySelector('span[style*="flex:1"]').textContent; document.body.appendChild(ghost);
+      }
+      e.preventDefault();
+      ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
+      var t = target(e.clientX, e.clientY);
+      if (t !== over) { if (over) over.classList.remove('drop'); over = t; if (over && !over.contains(li)) over.classList.add('drop'); }
+      if (e.clientY < 60) window.scrollBy(0, -12); else if (e.clientY > window.innerHeight - 60) window.scrollBy(0, 12);
+    }
+    function end(e, cancel) {
+      document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp); document.removeEventListener('pointercancel', onCancel); document.removeEventListener('keydown', onKey);
+      if (ghost) ghost.remove(); if (over) over.classList.remove('drop'); li.classList.remove('dragging');
+      S.dragging = false;
+      if (moved && !cancel && over && !over.contains(li)) moveEntry(id, over.dataset.fid); else render();
+    }
+    function onUp(e) { end(e, false); } function onCancel(e) { end(e, true); } function onKey(e) { if (e.key === 'Escape') end(e, true); }
+    document.addEventListener('pointermove', onMove, { passive: false }); document.addEventListener('pointerup', onUp); document.addEventListener('pointercancel', onCancel); document.addEventListener('keydown', onKey);
   }
   function bindFlights() {
     if (!S.ev) return; var gid = S.gid;
     if ($('#fDraw')) $('#fDraw').onclick = function () {
       var size = +$('#fSize').value;
       if (S.flights.length && !confirm('Draw all flights again?')) return;
+      S.moveOpen = null;
       M.updateEvent(gid, S.ev._id, { flightSize: size }).then(function () { return M.drawFlights(gid, Object.assign({}, S.ev, { flightSize: size }), S.entries, S.flights); })
         .then(function () { U.toast('Flights drawn'); }).catch(U.fail);
     };
-    document.querySelectorAll('[data-move]').forEach(function (s) { s.onchange = function () { M.moveToFlight(gid, S.ev, S.entries, S.flights, s.dataset.move, s.value).catch(U.fail); }; });
+    document.querySelectorAll('li.dragitem').forEach(function (li) {
+      li.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 || e.target.closest('button')) return;
+        if (e.pointerType !== 'mouse' && !e.target.closest('.grip')) return; // on touch screens drag by the grip, so the page still scrolls
+        startDrag(li, e);
+      });
+    });
+    document.querySelectorAll('[data-moveopen]').forEach(function (b) { b.onclick = function () { S.moveOpen = S.moveOpen === b.dataset.moveopen ? null : b.dataset.moveopen; render(); }; });
+    document.querySelectorAll('[data-moveto]').forEach(function (b) { b.onclick = function () { moveEntry(b.dataset.mid, b.dataset.moveto); }; });
     if ($('#fPub')) $('#fPub').onclick = function () {
       M.publishFlights(gid, S.ev._id).then(function () { return M.feed(gid, S.ev._id, 'info', 'Flights published. Good luck!'); })
         .then(function () { U.toast('Flights published'); go('live'); }).catch(U.fail);
@@ -415,6 +469,7 @@
     live: [vLive, bindLive], results: [vResults, bindResults], season: [vSeason, function () {}], settings: [vSettings, bindSettings] };
   var pending = false;
   function render() {
+    if (S.dragging) { S.renderAfterDrag = true; return; }
     if (pending) return; pending = true;
     requestAnimationFrame(function () {
       pending = false;

@@ -101,3 +101,12 @@ label{font-size:13px;color:var(--muted);font-weight:500}
 .podium div{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;color:#fff}
 .podium span.blk{width:100%;border-radius:10px 10px 0 0;display:flex;align-items:center;justify-content:center;font:700 24px Inter,sans-serif;background:rgba(255,255,255,.14)}
 .p-icon{font-size:24px;line-height:1;text-decoration:none;min-width:36px;text-align:center}
+/* flights: drag and drop */
+.flight li.dragitem{cursor:grab;user-select:none;-webkit-user-select:none}
+.flight li .grip{color:#9aa8a0;letter-spacing:-2px;touch-action:none;cursor:grab;padding:6px 4px;margin:-6px 0}
+.flight li.dragging{opacity:.35}
+.flight.drop{outline:2px dashed var(--brand);outline-offset:-2px;background:var(--wash)}
+.flight .movebtn{border:1px solid var(--line2);background:#fff;color:var(--brand);border-radius:8px;font:500 12px Inter,sans-serif;padding:4px 8px;min-height:28px;cursor:pointer}
+.flight li.movemenu{flex-wrap:wrap;gap:6px;background:var(--wash);padding:8px 16px}
+.flight li.movemenu .chip{font-size:12px;padding:4px 10px;min-height:30px}
+.drag-ghost{position:fixed;z-index:50;pointer-events:none;transform:translate(-20%,-60%);background:var(--brand);color:#fff;border-radius:10px;padding:8px 14px;font:600 14px Inter,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.25)}

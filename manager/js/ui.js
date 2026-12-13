@@ -13,7 +13,7 @@
     },
     ago: function (ms) { var m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min' : Math.round(m / 60) + ' h'; },
     toast: function (msg, err) {
-      var t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg; document.body.appendChild(t);
+      document.querySelectorAll('.toast').forEach(function (x) { x.remove(); }); var t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg; document.body.appendChild(t);
       setTimeout(function () { t.remove(); }, 2800);
     },
     fail: function (e) { console.error(e); U.toast((e && e.message) || 'Something went wrong', true); },

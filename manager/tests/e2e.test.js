@@ -79,6 +79,29 @@ async function shot(p, n) { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${St
   await A.waitForSelector('.flight'); await shot(A, 'admin-flights');
   const flights = await A.$$eval('.flight', l => l.map(f => f.querySelectorAll('li').length));
   ok(flights.join() === '4,4,4,4', 'flights ' + flights.join());
+  const sizes = () => A.$$eval('.flight', l => l.map(f => f.querySelectorAll('li.dragitem').length).join());
+  // drag the first name of flight 1 onto flight 2 with the mouse
+  const src = await A.$('.flight:nth-child(1) li.dragitem'), dst = await A.$('.flight:nth-child(2) ul');
+  const sb = await src.boundingBox(), db = await dst.boundingBox();
+  const draggedName = await src.$eval('span[style*="flex:1"]', n => n.textContent);
+  await A.mouse.move(sb.x + 40, sb.y + sb.height / 2); await A.mouse.down();
+  await A.mouse.move(sb.x + 80, sb.y + 30, { steps: 4 }); await A.mouse.move(db.x + 60, db.y + db.height / 2, { steps: 10 });
+  ok(await A.$('.flight.drop') !== null, 'target flight lights up while dragging');
+  await shot(A, 'admin-flights-dragging');
+  await A.mouse.up();
+  await A.waitForFunction(() => [...document.querySelectorAll('.flight')].map(f => f.querySelectorAll('li.dragitem').length).join() === '3,5,4,4');
+  ok((await A.$eval('.flight:nth-child(2)', f => f.innerText)).includes(draggedName), 'drag and drop moved ' + draggedName + ' to flight 2 (' + await sizes() + ')');
+  // a full flight (5) refuses a sixth player via Move
+  await A.locator('.flight:nth-child(3) [data-moveopen]').first().click(); await A.waitForSelector('.movemenu');
+  ok(await A.$eval('.movemenu [data-moveto="f2"]', b => b.disabled), 'full flight cannot be chosen in Move');
+  await A.locator('.flight:nth-child(3) [data-moveopen]').first().click();
+  await A.waitForFunction(() => !document.querySelector('.movemenu'));
+  // move the dragged player back with the Move button (phone and keyboard backup)
+  await A.locator(`.flight:nth-child(2) li.dragitem:has-text("${draggedName}") [data-moveopen]`).click();
+  await A.waitForSelector('.movemenu'); await shot(A, 'admin-flights-move-menu');
+  await A.click('.movemenu [data-moveto="f1"]');
+  await A.waitForFunction(() => [...document.querySelectorAll('.flight')].map(f => f.querySelectorAll('li.dragitem').length).join() === '4,4,4,4');
+  ok(true, 'Move button moved ' + draggedName + ' back to flight 1');
   await A.click('#fPub'); await A.waitForSelector('#simAll');
   ok(true, 'flights published, round live');
 
