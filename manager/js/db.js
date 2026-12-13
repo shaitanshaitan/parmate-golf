@@ -41,17 +41,27 @@
 
   /* ───────────── local backend ───────────── */
   function LocalBackend() {
-    var KEY = 'pm_local_db', store = {}, docL = [], colL = [], chan = null;
-    try { store = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { store = {}; }
+    // Each document is its own localStorage key ("pmdb:" + path). A tab only ever writes the documents it
+    // changes, so a tab with a slightly old copy can never undo another tab's work.
+    var PFX = 'pmdb:', store = {}, docL = [], colL = [], chan = null;
+    function fresh() {
+      var out = {};
+      try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf(PFX) === 0) { try { out[k.slice(PFX.length)] = JSON.parse(localStorage.getItem(k)); } catch (e) {} } } } catch (e) {}
+      store = out;
+    }
+    function readDoc(p) { try { var v = localStorage.getItem(PFX + p); store[p] = v ? JSON.parse(v) : undefined; if (!v) delete store[p]; } catch (e) {} }
+    fresh();
     try { chan = new BroadcastChannel('pm_local_db'); } catch (e) { chan = null; }
-    // Re-read the shared copy before every write, so a write from another tab is never overwritten.
-    function fresh() { try { store = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {} }
-    function persist() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} if (chan) chan.postMessage('changed'); }
+    function persist(paths) {
+      (paths || []).forEach(function (p) { try { if (store[p] === undefined) localStorage.removeItem(PFX + p); else localStorage.setItem(PFX + p, JSON.stringify(store[p])); } catch (e) {} });
+      if (chan) chan.postMessage('changed');
+    }
     function fire() {
       docL.forEach(function (l) { var d = store[l.path]; l.cb(d ? Object.assign({ _id: l.path.split('/').pop() }, clone(d)) : null); });
       colL.forEach(function (l) { l.cb(listCol(l.col, l.where)); });
     }
-    if (chan) chan.onmessage = function () { try { store = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {} fire(); };
+    if (chan) chan.onmessage = function () { fresh(); fire(); };
+    window.addEventListener('storage', function (e) { if (e.key && e.key.indexOf(PFX) === 0) { readDoc(e.key.slice(PFX.length)); fire(); } });
     function listCol(col, where) {
       var depth = col.split('/').length + 1, out = [];
       Object.keys(store).forEach(function (p) {
@@ -74,11 +84,11 @@
     return {
       get: function (p) { fresh(); var d = store[p]; return Promise.resolve(d ? Object.assign({ _id: p.split('/').pop() }, clone(d)) : null); },
       list: function (c, w) { fresh(); return Promise.resolve(listCol(c, w)); },
-      set: function (p, d, o) { fresh(); apply({ type: 'set', path: p, data: d, merge: o && o.merge }); persist(); fire(); return Promise.resolve(); },
-      update: function (p, d) { fresh(); try { apply({ type: 'update', path: p, data: d }); } catch (e) { return Promise.reject(e); } persist(); fire(); return Promise.resolve(); },
-      add: function (c, d) { var id = newId(); fresh(); apply({ type: 'set', path: c + '/' + id, data: d }); persist(); fire(); return Promise.resolve(id); },
-      del: function (p) { fresh(); apply({ type: 'delete', path: p }); persist(); fire(); return Promise.resolve(); },
-      batch: function (ops) { fresh(); try { ops.forEach(apply); } catch (e) { return Promise.reject(e); } persist(); fire(); return Promise.resolve(); },
+      set: function (p, d, o) { readDoc(p); apply({ type: 'set', path: p, data: d, merge: o && o.merge }); persist([p]); fire(); return Promise.resolve(); },
+      update: function (p, d) { readDoc(p); try { apply({ type: 'update', path: p, data: d }); } catch (e) { return Promise.reject(e); } persist([p]); fire(); return Promise.resolve(); },
+      add: function (c, d) { var id = newId(), p = c + '/' + id; apply({ type: 'set', path: p, data: d }); persist([p]); fire(); return Promise.resolve(id); },
+      del: function (p) { apply({ type: 'delete', path: p }); persist([p]); fire(); return Promise.resolve(); },
+      batch: function (ops) { ops.forEach(function (o) { readDoc(o.path); }); try { ops.forEach(apply); } catch (e) { return Promise.reject(e); } persist(ops.map(function (o) { return o.path; })); fire(); return Promise.resolve(); },
       watchDoc: function (p, cb) { var l = { path: p, cb: cb }; docL.push(l); setTimeout(function () { var d = store[p]; cb(d ? Object.assign({ _id: p.split('/').pop() }, clone(d)) : null); }, 0); return function () { docL = docL.filter(function (x) { return x !== l; }); }; },
       watchCol: function (c, cb, w) { var l = { col: c, cb: cb, where: w }; colL.push(l); setTimeout(function () { cb(listCol(c, w)); }, 0); return function () { colL = colL.filter(function (x) { return x !== l; }); }; },
       auth: {
@@ -90,7 +100,7 @@
         },
         signOut: function () { me = null; sessionStorage.removeItem('pm_local_user'); authL.forEach(function (cb) { cb(null); }); return Promise.resolve(); }
       },
-      reset: function () { store = {}; persist(); fire(); }
+      reset: function () { Object.keys(store).forEach(function (p) { store[p] = undefined; }); persist(Object.keys(store)); store = {}; fire(); }
     };
   }
 

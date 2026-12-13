@@ -19,7 +19,7 @@ async function shot(p, n) { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${St
 
   console.log('Admin: sign in and load demo group');
   const A = await open('?local=1', LAP);
-  await A.evaluate(() => { localStorage.removeItem('pm_local_db'); localStorage.removeItem('pm_gid'); localStorage.removeItem('pm_pending_scores'); localStorage.removeItem('pm_play_gid'); });
+  await A.evaluate(() => { Object.keys(localStorage).filter(k => k.indexOf('pmdb:') === 0 || k === 'pm_local_db').forEach(k => localStorage.removeItem(k)); localStorage.removeItem('pm_gid'); localStorage.removeItem('pm_pending_scores'); localStorage.removeItem('pm_play_gid'); });
   await A.reload();
   await shot(A, 'admin-signin');
   await A.fill('#lname', 'Robbie B.'); await A.click('#lgo');
