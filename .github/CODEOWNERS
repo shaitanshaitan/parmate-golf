@@ -1,0 +1,6 @@
+# Robbie owns the live player app, the hosting config and the repo rules.
+# With branch protection set to "Require review from Code Owners", a change to
+# these paths can only be merged by him.
+/player/        @shaitanshaitan
+/netlify.toml   @shaitanshaitan
+/.github/       @shaitanshaitan

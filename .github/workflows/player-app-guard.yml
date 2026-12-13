@@ -1,0 +1,73 @@
+# Player app guard
+#
+# Protects the live player app (play.parmate.golf) while the Scramble Manager is built.
+# Runs on every pull request and fails when:
+#   1. the pull request changes a protected file (the player app, the hosting
+#      config or this guard itself) without the label "player-app-approved", or
+#   2. the pull request comes from a branch named manager/... and changes
+#      anything outside the manager/ folder, without that same label.
+#
+# Robbie adds the label "player-app-approved" only after a player app change has
+# been written up, discussed and approved. Removing the label makes the check fail again.
+
+name: Player app guard
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: Player app guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check which files changed
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+          APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'player-app-approved') }}
+        run: |
+          set -euo pipefail
+          changed=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          echo "Changed files:"
+          echo "$changed" | sed 's/^/  /'
+
+          # Files that belong to the live player app or its hosting.
+          protected_re='^(player/|netlify\.toml$|\.github/|firestore\.rules$|firebase\.json$|storage\.rules$)'
+          protected=$(echo "$changed" | grep -E "$protected_re" || true)
+
+          outside=""
+          case "$HEAD_BRANCH" in
+            manager/*) outside=$(echo "$changed" | grep -vE '^manager/' || true) ;;
+          esac
+
+          if [ "$APPROVED" = "true" ]; then
+            echo "Label player-app-approved is set: guard passes on Robbie's approval."
+            exit 0
+          fi
+
+          fail=0
+          if [ -n "$protected" ]; then
+            echo "::error::This pull request changes protected player app files without approval:"
+            echo "$protected" | sed 's/^/  /'
+            fail=1
+          fi
+          if [ -n "$outside" ]; then
+            echo "::error::Branch $HEAD_BRANCH may only change files in manager/. These are outside it:"
+            echo "$outside" | sed 's/^/  /'
+            fail=1
+          fi
+          if [ "$fail" = "1" ]; then
+            echo "Write up why the change is needed, get Robbie's approval, then he adds the label player-app-approved."
+            exit 1
+          fi
+          echo "No protected files changed. Guard passes."
