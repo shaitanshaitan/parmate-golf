@@ -404,7 +404,7 @@
     }).join('');
     var anyDemo = S.flights.some(function (f) { return !f.uids || !f.uids.length; });
     return shell('<div class="m-head"><div><span class="pill">LIVE</span><h1 style="margin-top:6px">' + esc(ev.name) + '</h1><p class="muted" style="margin:6px 0 0">' + (ev.format === 'net' ? 'Net strokeplay' : 'Stableford') + ' · ' + lp.holes + ' holes · concludes on its own when every flight has entered its last hole</p></div>' +
-      '<div class="row"><a class="btn sec" href="../play/' + location.search + '#board">Public leaderboard</a>' + (anyDemo ? '<button class="btn gold" id="sim3">Test: play 3 holes for demo flights</button><button class="btn gold" id="simAll">Test: finish demo flights</button>' : '') + '</div></div>' +
+      '<div class="row"><a class="btn sec" href="../play/' + location.search + '#board">Public leaderboard</a>' + (anyDemo ? '<button class="btn gold" id="sim3">Test: play 3 holes for demo flights</button><button class="btn gold" id="simAll">Test: finish demo flights</button>' : '') + '<button class="btn gold" id="simReal" title="Fills only the empty holes. Scores already entered stay.">Test: finish all flights</button>' + '</div></div>' +
       '<div class="grid">' + fl + '</div><div class="row" style="align-items:flex-start;gap:20px"><section class="card" style="flex:999 1 460px;min-width:0;padding:16px 8px 8px">' +
       '<div class="chips" style="padding:0 10px 10px"><button class="chip' + (fmt === 'stableford' ? ' on' : '') + '" data-fmt="stableford">Stableford</button><button class="chip' + (fmt === 'net' ? ' on' : '') + '" data-fmt="net">Net</button></div>' +
       boardHtml({ ranked: C.rank(b.ranked, fmt), waiting: b.waiting }, fmt) + '</section><aside class="col" style="flex:1 1 260px">' + sideGames(b) +
@@ -415,6 +415,10 @@
     if ($('#sim3')) $('#sim3').onclick = function () { var lp = loop(), done = 0, demoIds = {};
       S.flights.forEach(function (f) { if (!f.uids || !f.uids.length) f.entryIds.forEach(function (id) { demoIds[id] = true; }); });
       S.scores.forEach(function (s) { if (demoIds[s._id]) done = Math.max(done, Object.keys(s.h || {}).length); }); SEED.playOtherFlights(S.gid, S.ev, lp, S.entries, S.flights, Math.min(lp.holes, done + 3)).catch(U.fail); };
+    if ($('#simReal')) $('#simReal').onclick = function () {
+      if (!confirm('Test only: fill every empty hole in every flight, including flights with real players? Scores already entered stay. The round then concludes and Results and Season fill up.')) return;
+      SEED.playOtherFlights(S.gid, S.ev, loop(), S.entries, S.flights, null, { includeReal: true, scores: S.scores }).catch(U.fail);
+    };
     if ($('#simAll')) $('#simAll').onclick = function () { SEED.playOtherFlights(S.gid, S.ev, loop(), S.entries, S.flights).catch(U.fail); };
   }
   function vResults() {

@@ -27,7 +27,8 @@
 
   function courseHandicap(index, tee, holes) {
     if (tee == null || index == null || isNaN(index)) return null;
-    var idx = holes === 9 ? index / 2 : index;
+    // WHS 6.1b: over 9 holes use half the Handicap Index, rounded to one decimal, before the formula.
+    var idx = holes === 9 ? Math.round((index / 2) * 10) / 10 : index;
     return idx * (tee.slope / 113) + (tee.rating - tee.par);
   }
 

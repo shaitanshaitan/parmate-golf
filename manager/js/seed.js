@@ -48,16 +48,20 @@
     },
 
     /** Play holes for flights without a real player, up to `upTo` holes (default: all). */
-    playOtherFlights: function (gid, ev, loop, entries, flights, upTo) {
+    /** Fill scores for test purposes. By default only flights without a real player; with opts.includeReal also
+     *  real flights, filling only the holes that are still empty (scores already entered are kept). */
+    playOtherFlights: function (gid, ev, loop, entries, flights, upTo, opts) {
+      opts = opts || {}; var have = {}; (opts.scores || []).forEach(function (sc) { have[sc._id] = sc.h || {}; });
       var ops = [], uid = (D.auth.current() || {}).uid || 'demo';
       flights.forEach(function (f) {
-        if (f.uids && f.uids.length) return; // a real player scores this flight
+        if (f.uids && f.uids.length && !opts.includeReal) return; // a real player scores this flight
         var n = Math.min(loop.holes, upTo || loop.holes);
         f.entryIds.forEach(function (id) {
           var e = entries.filter(function (x) { return x._id === id; })[0]; if (!e) return;
           var tee = C.teeFor(loop, e.gender, e.tee), ph = C.playingHandicap(e.hcp, tee, loop.holes) || 0;
           var st = C.strokesPerHole(ph, loop.indexPerHole), h = {}, by = {};
           for (var k = 1; k <= n; k++) {
+            if (have[id] && have[id][String(k)] != null) continue;
             var r = Math.random(), base = loop.parPerHole[k - 1] + st[k - 1];
             h[String(k)] = Math.max(1, base + (r < 0.12 ? -1 : r < 0.55 ? 0 : r < 0.85 ? 1 : 2)); by[String(k)] = uid;
           }

@@ -12,6 +12,8 @@ t('9-hole playing handicap, man on yellow (Medal 33.0/119)', () => {
 t('9-hole playing handicap, lady on red (Forward 34.2/120)', () => {
   // 11.5/2 × 120/113 + 0.2 = 6.306 → 6
   assert.strictEqual(C.playingHandicap(11.5, C.teeFor(nine, 'F'), 9), 6);
+  // half index is rounded to one decimal first (WHS 6.1b): 17.5 -> 8.8, not 8.75 -> 10 strokes, not 9
+  assert.strictEqual(C.playingHandicap(17.5, C.teeFor(nine, 'M', 'Champion'), 9), 10);
 });
 t('18-hole playing handicap uses the full index', () => {
   // 14.5 × 119/113 + (65.9 − 68) = 13.17 → 13
