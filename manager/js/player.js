@@ -61,9 +61,13 @@
     S.un.push(D.watchDoc(M.G(gid), function (g) { S.group = g; if (g) M.loadCourse(g.courseId).then(function (c) { S.course = c; loadEvCourse(); render(); }); render(); }));
     S.un.push(D.watchCol(M.G(gid) + '/events', function (l) {
       // drafts (step 1 of the setup) are never shown to members
-      S.events = l.filter(function (e) { return e.status !== 'draft'; }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+      // drafts are never shown; a cancelled event shows only as a short notice for two weeks
+      S.events = l.filter(function (e) { return e.status !== 'draft' && e.status !== 'cancelled'; }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+      S.cancelled = l.filter(function (e) { return e.status === 'cancelled' && e.cancelledAt > Date.now() - 14 * 86400000; });
       var linked = S.link && S.link.gid === gid ? S.events.filter(function (e) { return e._id === S.link.eid; })[0] : null;
-      var cur = linked || S.events.filter(function (e) { return e.status !== 'done'; })[0] || S.events[0] || null;
+      var picked = S.pickEid ? S.events.filter(function (e) { return e._id === S.pickEid; })[0] : null;
+      var cur = linked || picked || S.events.filter(function (e) { return e.status !== 'done'; })[0] || S.events[0] || null;
+      if (linked) { S.pickEid = linked._id; S.link = null; }
       if (cur && (!S.ev || S.ev._id !== cur._id)) watchEvent(gid, cur._id);
       S.ev = cur; loadEvCourse(); render();
     }));
@@ -170,11 +174,15 @@
     if (!S.me) return page(head('Loading…', '', 't'), '');
     if (S.me.status !== 'approved') return vPending();
     var g = S.group || {}, ev = S.ev, body = '';
-    if (!ev) body = '<div class="p-card"><p class="muted" style="margin:0">No event planned yet. You get a notification when the organizer plans one.</p></div>';
-    else if (ev.status === 'poll') body = pollCard(ev);
-    else if (ev.status === 'open') body = registerCard(ev);
-    else if (ev.status === 'live') body = liveCard(ev);
-    else body = doneCard(ev);
+    var active = S.events.filter(function (e) { return e.status !== 'done'; });
+    var label = { poll: 'date poll', open: 'registration', live: 'live' };
+    if (active.length > 1) body += '<div class="chips" role="group" aria-label="Events">' + active.map(function (e) { return '<button class="chip' + (ev && e._id === ev._id ? ' on' : '') + '" data-pickev="' + e._id + '">' + esc(e.name) + ' · ' + label[e.status] + '</button>'; }).join('') + '</div>';
+    (S.cancelled || []).forEach(function (e) { body += '<div class="note">The ' + esc(e.name) + ' is cancelled.</div>'; });
+    if (!ev) body += '<div class="p-card"><p class="muted" style="margin:0">No event planned yet. You get a notification when the organizer plans one.</p></div>';
+    else if (ev.status === 'poll') body += pollCard(ev);
+    else if (ev.status === 'open') body += registerCard(ev);
+    else if (ev.status === 'live') body += liveCard(ev);
+    else body += doneCard(ev);
     if (g.about || g.logo) body += '<div class="p-card row" style="flex-wrap:nowrap;align-items:flex-start">' + (g.logo ? logoOr(g, 48) : '') + '<span class="small muted">' + esc(g.about || '') + '</span></div>';
     return page(head(g.name || 'Group', esc((ev && ev.courseName) || g.courseName || ''), 't', true), body);
   }
@@ -499,6 +507,10 @@
         .then(function (r) { U.toast(r.lead ? e.name + ' leads hole ' + hole : 'Not closer than ' + r.kept.name + ' (' + r.kept.metres + ' m)'); afterPin(hole); }).catch(U.fail);
     };
     all('[data-bf]').forEach(function (b) { b.onclick = function () { S.boardFmt = b.dataset.bf; render(); }; });
+    all('[data-pickev]').forEach(function (b) { b.onclick = function () {
+      S.pickEid = b.dataset.pickev; var ev = S.events.filter(function (e) { return e._id === S.pickEid; })[0];
+      if (ev && (!S.ev || S.ev._id !== ev._id)) { watchEvent(S.gid, ev._id); S.ev = ev; S.season = null; loadEvCourse(); render(); }
+    }; });
     all('[data-view]').forEach(function (b) { b.onclick = function () { S.cardView = b.dataset.view; render(); }; });
     all('[data-pview]').forEach(function (b) { b.onclick = function () { S.profileView = b.dataset.pview; render(); }; });
     if (q('#fakeIdle')) q('#fakeIdle').onclick = function () { S.fakeIdle = TAKEOVER_MS; render(); };

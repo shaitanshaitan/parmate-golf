@@ -7,7 +7,7 @@
  *                                              defaultFormat, code, ownerUid, admins: {uid: role}, adminUids: [uid], createdAt}
  *   members/{memberId}                        {name, hcp, gender, status: pending|approved|declined|removed, uid|null, demo}
  *   templates/{tid}                           {name, fields: {courseId, loopName, format, startType, firstTee, interval, ctpHoles, birdiePrize, cap}}
- *   events/{eid}                              {name, status: draft|poll|open|live|done, pollDates, answerBy, invitedAt, date,
+ *   events/{eid}                              {name, status: draft|poll|open|live|done|cancelled, pollDates, answerBy, invitedAt, date,
  *                                              closesAt, firstTee, interval, startType, courseId, courseName, loopName, holes,
  *                                              format, ctpHoles, birdiePrize, cap, handicapsLocked, flightSize,
  *                                              flightsPublished, concludedAt}
@@ -153,6 +153,13 @@
       var f = {}; ['courseId', 'courseName', 'loopName', 'holes', 'format', 'startType', 'firstTee', 'interval', 'ctpHoles', 'birdiePrize', 'cap', 'flightSize']
         .forEach(function (k) { if (ev[k] !== undefined) f[k] = ev[k]; });
       return D.add(G(gid) + '/templates', { name: name, fields: f, at: D.now() });
+    },
+    /** A draft (never sent) can simply be deleted. */
+    deleteDraft: function (gid, eid) { return D.del(E(gid, eid)); },
+    /** Cancel an event members already know about (date poll or registration). Answers stay with it; members get a message. */
+    cancelEvent: function (gid, eid, ev) {
+      return D.update(E(gid, eid), { status: 'cancelled', cancelledAt: D.now(), statusBefore: ev.status })
+        .then(function () { return M.feed(gid, eid, 'info', 'The ' + ev.name + ' is cancelled.'); });
     },
     updateEvent: function (gid, eid, patch) { return D.update(E(gid, eid), patch); },
     setAvailability: function (gid, eid, mid, name, dates) { return D.set(E(gid, eid) + '/availability/' + mid, { dates: dates, name: name, at: D.now() }); },

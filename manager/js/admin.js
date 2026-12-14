@@ -18,13 +18,15 @@
     }).catch(U.fail);
   }
   function openGroup(gid) {
-    clear(S.unsubG); clear(S.unsubE); S.gid = gid; S.ev = null; localStorage.setItem('pm_gid', gid);
+    clear(S.unsubG); clear(S.unsubE); S.gid = gid; S.ev = null; S.evId = null; localStorage.setItem('pm_gid', gid);
     S.unsubG.push(D.watchDoc(M.G(gid), function (g) { S.group = g; if (g) M.loadCourse(g.courseId).then(function (c) { S.course = c; loadEvCourse(); render(); }); render(); }));
     S.unsubG.push(D.watchCol(M.G(gid) + '/members', function (l) { S.members = l.sort(byName); render(); }));
     S.unsubG.push(D.watchCol(M.G(gid) + '/templates', function (l) { S.templates = l.sort(byName); render(); }));
     S.unsubG.push(D.watchCol(M.G(gid) + '/events', function (l) {
       S.events = l.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
-      var cur = S.events.filter(function (e) { return e.status !== 'done'; })[0] || S.events[0] || null;
+      var live = S.events.filter(function (e) { return e.status !== 'cancelled'; });
+      if (!S.evId) { try { S.evId = localStorage.getItem('pm_evid_' + gid); } catch (e) {} }
+      var cur = live.filter(function (e) { return e._id === S.evId; })[0] || live.filter(function (e) { return e.status !== 'done'; })[0] || live[0] || null;
       if (!cur) { S.ev = null; clear(S.unsubE); render(); return; }
       if (!S.ev || S.ev._id !== cur._id) watchEvent(cur._id);
       S.ev = cur; loadEvCourse(); render();
@@ -36,6 +38,23 @@
     if (!id) return;
     if (S.evCourse && S.evCourse.courseId === id) return;
     M.loadCourse(id).then(function (c) { S.evCourse = c; render(); });
+  }
+  /** Pick which event the event pages show (several can run side by side, e.g. February planned while January is live). */
+  function selectEvent(eid) {
+    S.evId = eid; try { localStorage.setItem('pm_evid_' + S.gid, eid || ''); } catch (e) {}
+    var ev = S.events.filter(function (e) { return e._id === eid; })[0];
+    if (ev) { if (!S.ev || S.ev._id !== ev._id) watchEvent(ev._id); S.ev = ev; loadEvCourse(); }
+    else { S.ev = null; clear(S.unsubE); }
+    cleanAll(); render();
+  }
+  var STATUS_LABEL = { draft: 'draft', poll: 'date poll', open: 'registration open', live: 'live', done: 'results', cancelled: 'cancelled' };
+  var EVENT_ROUTES = /^(event|players|flights|live|results)/;
+  function eventBar() {
+    var list = S.events.filter(function (e) { return e.status !== 'cancelled'; });
+    if (S.route === 'event/new') return '';
+    return '<div class="evbar"><label for="evSel">Event</label><select id="evSel">' + (list.length ? '' : '<option value="">No events yet</option>') +
+      list.map(function (e) { return '<option value="' + e._id + '"' + (S.ev && e._id === S.ev._id ? ' selected' : '') + '>' + esc(e.name) + ' · ' + STATUS_LABEL[e.status] + (e.date ? ' · ' + U.fmtDate(e.date) : '') + '</option>'; }).join('') +
+      '</select><a class="btn sec" href="#event/new">+ New event</a></div>';
   }
   function watchEvent(eid) {
     clear(S.unsubE); S.entries = []; S.avail = []; S.flights = []; S.scores = []; S.pins = []; S.feed = [];
@@ -77,7 +96,7 @@
       '<button class="btn sec" id="signOut" style="min-height:34px;padding:6px 12px">Sign out</button></div></header>' +
       '<div class="m-wrap"><nav class="m-nav" aria-label="Manager">' +
       NAV.map(function (n) { return '<a href="#' + n[0] + '" class="' + (navOn(n[0]) ? 'on' : '') + '">' + n[1] + '</a>'; }).join('') +
-      '</nav><main class="m-main">' + inner + '</main></div>';
+      '</nav><main class="m-main">' + (EVENT_ROUTES.test(S.route) ? eventBar() : '') + inner + '</main></div>';
   }
 
   /* ───────── A0 sign in, A0b create ───────── */
@@ -140,7 +159,10 @@
     var pending = S.members.filter(function (m) { return m.status === 'pending'; });
     var approved = approvedMembers();
     var ev = S.ev, evCard;
-    if (!ev || ev.status === 'done') evCard = '<h2>Next event</h2><p class="muted" style="margin:0">No event planned.</p><a class="btn" href="#event" style="align-self:flex-start">Plan next event</a>';
+    var next = S.events.filter(function (e) { return ['draft', 'poll', 'open', 'live'].indexOf(e.status) >= 0; });
+    if (ev && next.indexOf(ev) < 0) ev = null;
+    if (!ev) evCard = '<h2>Next event</h2>' + (next.length ? next.map(function (e) { return '<div class="row" style="justify-content:space-between"><span><b style="font-weight:500">' + esc(e.name) + '</b> <span class="small muted">' + STATUS_LABEL[e.status] + '</span></span><button class="btn sec" data-selev="' + e._id + '">Open</button></div>'; }).join('')
+        : '<p class="muted" style="margin:0">No event planned.</p>') + '<a class="btn" href="#event/new" style="align-self:flex-start">+ New event</a>';
     else {
       var label = { draft: 'Draft · step 1', poll: 'Date poll open', open: 'Registration open', live: 'Round live' }[ev.status];
       var answered = S.avail.length, ins = S.entries.filter(function (e) { return e.answer === 'in'; }).length;
@@ -151,7 +173,8 @@
       evCard = '<div class="row" style="justify-content:space-between"><h2>Next event</h2><span class="pill gold">' + label + '</span></div>' +
         '<div style="font:600 22px Inter,sans-serif;color:var(--ink2)">' + esc(ev.name) + '</div><div class="muted small">' + esc(ev.courseName || g.courseName) + ' · ' + (ev.holes || 9) + ' holes · ' +
         formatName(ev.format) + ' · ' + line + '</div><div class="bar"><i style="width:' + pct + '%"></i></div>' +
-        '<a class="btn" style="align-self:flex-start" href="#' + (ev.status === 'live' ? 'live' : ev.status === 'open' ? 'players' : 'event') + '">Open event</a>';
+        '<div class="row"><a class="btn" href="#' + (ev.status === 'live' ? 'live' : ev.status === 'open' ? 'players' : 'event') + '">Open event</a><a class="btn sec" href="#event/new">+ New event</a></div>' +
+        (next.length > 1 ? '<div class="small muted">Also in progress: ' + next.filter(function (e) { return e !== ev; }).map(function (e) { return '<button class="btn link small" data-selev="' + e._id + '">' + esc(e.name) + ' (' + STATUS_LABEL[e.status] + ')</button>'; }).join(', ') + '</div>' : '');
     }
     var preview = approved.slice(0, 8);
     return shell('<div class="m-head"><div class="row" style="gap:14px">' + (g.logo ? '<img src="' + esc(g.logo) + '" alt="' + esc(g.name) + ' logo" style="width:56px;height:56px;border-radius:12px;object-fit:cover;background:#fff">' : '') +
@@ -241,6 +264,13 @@
         : canGo ? '<a class="' + cls + '" href="' + links[i] + '">' + k + ' ' + n + '</a>' : '<span class="' + cls + '">' + k + ' ' + n + '</span>') + '</li>';
     }).join('') + '</ol>';
   }
+  /** Delete a draft, or cancel an event members already know about. Live and finished rounds stay. */
+  function dangerZone() {
+    var ev = S.ev;
+    if (ev.status === 'draft') return '<div class="danger"><span><b>Delete this draft</b><br><span class="small muted">Members never saw it. This can\'t be undone.</span></span><button class="btn danger" id="evDel">Delete draft</button></div>';
+    if (ev.status === 'poll' || ev.status === 'open') return '<div class="danger"><span><b>Cancel this event</b><br><span class="small muted">Members get a message that it is cancelled. ' + (ev.status === 'open' ? 'Registrations stay with the cancelled event.' : 'Date answers stay with the cancelled event.') + '</span></span><button class="btn danger" id="evCancel">Cancel event</button></div>';
+    return '';
+  }
   function evHead(cur, sub) {
     return '<div class="m-head"><div><h1>' + esc(S.ev.name) + '</h1><p class="muted" style="margin:6px 0 0">' + sub + '</p></div>' + stepPills(cur) + '</div>';
   }
@@ -280,19 +310,19 @@
 
   function vEvent() {
     var ev = S.ev;
-    if (!ev || ev.status === 'done') return shell(vNoEvent());
+    if (!ev || S.route === 'event/new') return shell(vNoEvent());
     if (!S.evCourse) return shell('<p class="muted">Loading…</p>');
     var st = eventStep();
-    return shell(st === 1 ? vSetup() : st === 2 ? vDates() : vOpen());
+    return shell((st === 1 ? vSetup() : st === 2 ? vDates() : vOpen()) + dangerZone());
   }
   function vNoEvent() {
     var last = S.events.filter(function (e) { return e.status === 'done'; })[0];
-    return '<h1>Plan the next event</h1><section class="card col"><p style="margin:0">Start with the setup. Members see nothing until you send the invitation in step 2.</p>' +
+    return '<h1>New event</h1><section class="card col"><p style="margin:0">Start with the setup. Members see nothing until you send the invitation in step 2. Events already in progress keep running.</p>' +
       startFrom('neFrom') + '<div class="row"><button class="btn" id="neGo">Start setup</button></div></section>' +
       (last ? '<p class="muted small">Last event: ' + esc(last.name) + (last.date ? ', ' + U.fmtDate(last.date) : '') + '. See Results.</p>' : '');
   }
   function startFrom(id) {
-    var prev = S.events.filter(function (e) { return e.status === 'done' || (S.ev && e._id !== S.ev._id); }).slice(0, 6);
+    var prev = S.events.filter(function (e) { return e.status !== 'cancelled' && (id === 'neFrom' || !S.ev || e._id !== S.ev._id); }).slice(0, 6);
     return '<div class="row startfrom"><span style="font-weight:500">Start from</span><select id="' + id + '" aria-label="Start from"><option value="">New event (group defaults)</option>' +
       (S.templates.length ? '<optgroup label="Templates">' + S.templates.map(function (t) { return '<option value="t:' + t._id + '">' + esc(t.name) + '</option>'; }).join('') + '</optgroup>' : '') +
       (prev.length ? '<optgroup label="Previous setup">' + prev.map(function (e) { return '<option value="e:' + e._id + '">' + esc(e.name) + '</option>'; }).join('') + '</optgroup>' : '') +
@@ -420,10 +450,13 @@
       M.loadCourse(f.courseId || g.courseId).then(function (c) {
         var lp = M.loopOf(c, f.loopName ? f : { holes: 9 });
         return M.createEvent(S.gid, Object.assign(base, { loopName: lp.name, holes: lp.holes, ctpHoles: ctpDefault(lp) }, f));
-      }).then(function () { U.toast('Draft created'); go('event/setup'); }).catch(U.fail);
+      }).then(function (eid) { selectEvent(eid); U.toast('Draft created'); go('event/setup'); }).catch(U.fail);
     };
     if (!S.ev) return;
     var gid = S.gid, eid = S.ev._id, ev = S.ev;
+    function afterRemove() { var other = S.events.filter(function (e) { return e._id !== eid && ['draft', 'poll', 'open', 'live'].indexOf(e.status) >= 0; })[0]; selectEvent(other ? other._id : null); go('home'); }
+    if ($('#evDel')) $('#evDel').onclick = function () { if (confirm('Delete the draft "' + ev.name + '"? This can\'t be undone.')) M.deleteDraft(gid, eid).then(function () { U.toast('Draft deleted'); afterRemove(); }).catch(U.fail); };
+    if ($('#evCancel')) $('#evCancel').onclick = function () { if (confirm('Cancel the ' + ev.name + '? Members get a message that it is cancelled.')) M.cancelEvent(gid, eid, ev).then(function () { U.toast(ev.name + ' cancelled'); afterRemove(); }).catch(U.fail); };
     function upd(p, msg) { return M.updateEvent(gid, eid, p).then(function () { if (msg) U.toast(msg); }).catch(U.fail); }
     // step 1
     if ($('#evFrom')) $('#evFrom').onchange = function () {
@@ -725,8 +758,12 @@
     return lines.join('\n');
   }
   function vResults() {
-    var ev = S.events.filter(function (e) { return e.status === 'done'; })[0];
-    if (!ev || !S.ev || S.ev._id !== ev._id) return shell('<h1>Results</h1><div class="note">' + (S.ev && S.ev.status === 'live' ? 'The round is still live. Results appear here when the last flight is in.' : 'No concluded round yet.') + '</div>');
+    var ev = S.ev && S.ev.status === 'done' ? S.ev : null;
+    if (!ev) {
+      var done = S.events.filter(function (e) { return e.status === 'done'; });
+      return shell('<h1>Results</h1><div class="note">' + (S.ev && S.ev.status === 'live' ? 'The ' + esc(S.ev.name) + ' is still live. Results appear here when the last flight is in.' : 'The selected event has no results yet.') + '</div>' +
+        (done.length ? '<section class="card col"><h2>Concluded events</h2>' + done.map(function (e) { return '<button class="btn sec" style="justify-content:space-between" data-selev="' + e._id + '">' + esc(e.name) + (e.date ? ' · ' + U.fmtDate(e.date) : '') + '<span>Show results</span></button>'; }).join('') + '</section>' : ''));
+    }
     var lp = loop(); if (!lp) return shell('<p class="muted">Loading…</p>');
     var b = board(ev), pr = M.prizeRanking(b);
     var w = pr[0], second = pr[1], val = function (r) { return ev.format === 'net' ? 'net ' + C.fmtToPar(r.totals.netToPar) : r.totals.points + ' points'; };
@@ -780,10 +817,16 @@
       '<div class="field"><label for="gpCourse">Home course</label><select id="gpCourse"' + (canEdit ? '' : ' disabled') + '>' + courseOptions(g.courseId) + '</select><span class="small muted">Pre-filled in every new event</span></div>' +
       (canEdit ? '<div class="row" style="justify-content:flex-end"><button class="btn" id="gpSave">Save profile</button></div>' : '') + '</div></div></section>' +
       '<section class="card col"><div class="row" style="justify-content:space-between"><h2>Admins and roles</h2></div><div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:30%">Person</th><th scope="col" style="width:22%">Role</th><th scope="col" style="width:48%">Can</th></tr></thead><tbody>' +
-      Object.keys(g.admins || {}).map(function (uid) { var r = g.admins[uid]; return '<tr><th scope="row" style="font-weight:500">' + esc((g.adminNames || {})[uid] || uid) + '</th><td><span class="pill ' + (r === 'owner' ? 'dark' : '') + '">' + r + '</span></td><td class="muted">' +
+      Object.keys(g.admins || {}).map(function (uid) { var r = g.admins[uid]; return '<tr><th scope="row" style="font-weight:500">' + esc((g.adminNames || {})[uid] || uid) + '</th><td><span class="pill ' + (r === 'owner' ? 'dark' : '') + '">' + r.charAt(0).toUpperCase() + r.slice(1) + '</span></td><td class="muted">' +
         { owner: 'Everything, including admins', organizer: 'Events, players, handicaps, flights, results', helper: 'Fix scores and flights on the day' }[r] + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-      (isOwner ? '<div class="row"><select id="roleWho" aria-label="Member"><option value="">Member with the Parmate app…</option>' + withApp.filter(function (m) { return !(g.admins || {})[m.uid]; }).map(function (m) { return '<option value="' + m.uid + '">' + esc(m.name) + '</option>'; }).join('') + '</select>' +
-        '<select id="roleWhat" aria-label="Role"><option value="organizer">Organizer</option><option value="helper">Helper</option></select><button class="btn sec" id="roleGo">+ Add admin</button></div>' : '') + '</section>' +
+      (isOwner ? (function () {
+        var cand = withApp.filter(function (m) { return !(g.admins || {})[m.uid]; });
+        return '<div class="addadmin"><h3>Add an admin</h3>' + (cand.length
+          ? '<div class="addrow"><div class="field"><label for="roleWho">Member</label><select id="roleWho"><option value="">Choose a member</option>' + cand.map(function (m) { return '<option value="' + m.uid + '">' + esc(m.name) + '</option>'; }).join('') + '</select></div>' +
+            '<div class="field"><label for="roleWhat">Role</label><select id="roleWhat"><option value="organizer">Organizer</option><option value="helper">Helper</option></select></div>' +
+            '<button class="btn" id="roleGo">Add admin</button></div><p class="small muted" style="margin:0">Only members who use the Parmate app can become admin.</p>'
+          : '<p class="small muted" style="margin:0">No other members use the Parmate app yet. Once a member joins with the group code, you can make them organizer or helper here.</p>') + '</div>';
+      })() : '') + '</section>' +
       '<div class="grid"><section class="card col"><h2>Handicap cap</h2><div class="row" style="gap:10px"><label class="row small" style="color:var(--ink)"><input type="checkbox" id="gsCapOn" style="min-height:0"' + (capOn ? ' checked' : '') + (canEdit ? '' : ' disabled') + '> Maximum Handicap Index</label>' +
       '<input id="gsCap" aria-label="Maximum Handicap Index" inputmode="decimal" value="' + esc(capOn ? g.capDefault : 36) + '" style="width:72px"' + (canEdit ? '' : ' disabled') + '></div>' +
       '<p class="small muted" style="margin:0">Players above the cap play off the cap on their own tee. Pre-filled in every new event; change it per event in the setup.</p></section>' +
@@ -806,7 +849,7 @@
   }
   function bindSettings() {
     var g = S.group;
-    if ($('#roleGo')) $('#roleGo').onclick = function () { var uid = $('#roleWho').value; if (!uid) return; var m = S.members.filter(function (x) { return x.uid === uid; })[0]; M.setRole(S.gid, uid, m.name, $('#roleWhat').value).then(function () { U.toast('Admin added'); }).catch(U.fail); };
+    if ($('#roleGo')) $('#roleGo').onclick = function () { var uid = $('#roleWho').value; if (!uid) return U.toast('Choose a member first', true); var m = S.members.filter(function (x) { return x.uid === uid; })[0]; M.setRole(S.gid, uid, m.name, $('#roleWhat').value).then(function () { U.toast('Admin added'); }).catch(U.fail); };
     if ($('#gpLogo')) $('#gpLogo').onchange = function () { var f = this.files[0]; if (!f) return; squareLogo(f).then(function (d) { return M.updateGroup(S.gid, g, { logo: d }); }).then(function () { U.toast('Logo saved'); }).catch(U.fail); };
     if ($('#gpLogoDel')) $('#gpLogoDel').onclick = function () { M.updateGroup(S.gid, g, { logo: null }).then(function () { U.toast('Logo removed'); }).catch(U.fail); };
     if ($('#gpSave')) $('#gpSave').onclick = function () {
@@ -820,7 +863,7 @@
   }
 
   /* ───────── render ───────── */
-  var VIEWS = { home: [vHome, bindHome], members: [vMembers, bindMembers], event: [vEvent, bindEvent], 'event/setup': [vEvent, bindEvent], 'event/dates': [vEvent, bindEvent], 'event/open': [vEvent, bindEvent],
+  var VIEWS = { home: [vHome, bindHome], members: [vMembers, bindMembers], event: [vEvent, bindEvent], 'event/setup': [vEvent, bindEvent], 'event/dates': [vEvent, bindEvent], 'event/open': [vEvent, bindEvent], 'event/new': [vEvent, bindEvent],
     players: [vPlayers, bindPlayers], flights: [vFlights, bindFlights], live: [vLive, bindLive], results: [vResults, bindResults], season: [vSeason, function () {}], settings: [vSettings, bindSettings] };
   /* Fields someone is typing in keep their text across live re-renders until saved. */
   var dirty = {};
@@ -845,6 +888,8 @@
   function bindCommon() {
     if ($('#signOut')) $('#signOut').onclick = function () { D.auth.signOut(); };
     if ($('#grpSel')) $('#grpSel').onchange = function () { openGroup(this.value); };
+    if ($('#evSel')) $('#evSel').onchange = function () { if (this.value) selectEvent(this.value); };
+    document.querySelectorAll('[data-selev]').forEach(function (b) { b.onclick = function () { selectEvent(b.dataset.selev); }; });
   }
 
   S.route = location.hash.slice(1) || 'home';

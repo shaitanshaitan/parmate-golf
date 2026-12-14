@@ -193,11 +193,37 @@ function png() {
   ok(true, 'member removed after confirmation');
   await A.fill('#mbSearch', '');
 
-  console.log('Admin: next event starts from the template');
-  await A.click('a[href="#event"]'); await A.waitForSelector('#neFrom');
+  console.log('Admin: new events, delete a draft, cancel an event');
+  await A.click('a[href="#event"]'); await A.waitForSelector('#evSel');
+  ok(await A.$('a[href="#event/new"]') !== null, 'event pages always offer + New event');
+  await A.click('a[href="#event/new"]'); await A.waitForSelector('#neFrom');
   await A.selectOption('#neFrom', { label: 'Monthly 18 holes test' }); await A.click('#neGo');
   await A.waitForSelector('#evLoop');
   ok(await A.$eval('#evLoop', s => s.value) === '18-holes', 'new draft filled in from the template (18 holes)');
+  await A.fill('#evName', 'July tournament'); await A.click('#evSave'); await A.waitForFunction(() => document.querySelector('h1').textContent === 'July tournament');
+  // a second draft while July is in progress, then delete it
+  await A.click('a[href="#event/new"]'); await A.waitForSelector('#neGo'); await A.click('#neGo');
+  await A.waitForSelector('#evDel');
+  ok(await A.$$eval('#evSel option', o => o.length) === 3, 'event selector lists June (results), July and the new draft');
+  await A.click('#evDel'); await A.waitForFunction(() => window.PMAdminState.events.length === 2);
+  ok(true, 'draft deleted');
+  // July: send the invitation, then cancel it
+  await A.evaluate(() => { const S = window.PMAdminState; location.hash = 'event/dates'; });
+  await A.waitForSelector('#evSel');
+  const julyId = await A.evaluate(() => window.PMAdminState.events.find(e => e.name === 'July tournament')._id);
+  await A.selectOption('#evSel', julyId); await A.waitForFunction(id => window.PMAdminState.ev._id === id, julyId);
+  await A.evaluate(() => { location.hash = 'event/dates'; }); await A.waitForSelector('.cal');
+  const d2 = await A.$$eval('.cal button[data-day]:not([disabled])', b => b.map(x => x.dataset.day));
+  await A.click(`[data-day="${d2[d2.length - 1]}"]`); await A.waitForSelector('.dchip');
+  await A.click('#evSend'); await A.waitForFunction(() => window.PMAdminState.ev.status === 'poll');
+  await A.waitForSelector('#evCancel'); await A.click('#evCancel');
+  await A.waitForFunction(() => window.PMAdminState.events.some(e => e.name === 'July tournament' && e.status === 'cancelled'));
+  ok(true, 'event with an open date poll cancelled');
+  await P2.goto(BASE + 'play/?local=1#group'); await P2.waitForFunction(() => document.body.innerText.includes('July tournament is cancelled'));
+  ok(true, 'members see that the event is cancelled');
+  await A.click('a[href="#settings"]'); await A.waitForSelector('.addadmin');
+  ok(await A.$('.addrow #roleWho') !== null, 'add admin row with labelled member and role fields');
+  await shot(A, 'admin-settings-admins');
 
   console.log('Phone width admin');
   await A.setViewportSize(PHONE); await A.click('a[href="#home"]'); await A.waitForSelector('#newCode');

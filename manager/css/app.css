@@ -161,3 +161,14 @@ select.hi{border-color:var(--gold);background:#fdf8e3}
 .bcol i{display:block;width:100%;background:var(--brand);border-radius:5px 5px 0 0}
 .bcol b{font-size:11px;font-weight:500}.bcol span{font-size:10px;color:var(--muted)}
 .hb{display:flex;align-items:center;gap:10px;font-size:14px}.hb span{width:110px;flex-shrink:0}.hb i{display:block;height:22px;border-radius:0 6px 6px 0;min-width:3px}
+/* event bar, danger zone, add admin */
+.evbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.evbar label{font-size:13px;font-weight:500;color:var(--muted)}
+.evbar select{flex:1 1 260px;max-width:480px}
+.danger{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;border:1px solid var(--redline);border-radius:14px;padding:14px 18px;background:#fff}
+.addadmin{border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column;gap:10px}
+.addadmin h3{margin:0;font-size:15px}
+.addrow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:12px;align-items:end}
+.addrow select{width:100%}
+@media (max-width:640px){.addrow{grid-template-columns:1fr}}
+select{min-height:44px}
