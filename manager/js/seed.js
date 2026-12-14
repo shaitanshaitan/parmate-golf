@@ -1,7 +1,7 @@
 /* Parmate Scramble Manager · demo data (TEST PROJECT ONLY)
  * Fills The Internationals with demo members and a January event, and can play
  * the other flights' holes so a small group can test a full round.
- * Demo members have no account; their ids start with "demo-".
+ * 12 fake members who count as Parmate app users (demo: true, a fake uid); their ids start with "demo-".
  */
 (function () {
   'use strict';
@@ -9,17 +9,17 @@
   var DEMO = [
     ['Anna S.', 48.5, 'F'], ['Bas G.', 9.0, 'M'], ['Chris D.', 13.1, 'M'], ['Hanna T.', 11.5, 'F'], ['Marc S.', 17.0, 'M'],
     ['Lotte V.', 21.4, 'F'], ['Pieter M.', 33.0, 'M'], ['Eva J.', 19.8, 'F'], ['Daan H.', 5.4, 'M'], ['Ines R.', 30.2, 'F'],
-    ['Joost N.', 14.7, 'M'], ['Kim L.', 24.0, 'F'], ['Femke O.', 36.1, 'F'], ['Wim de G.', 12.2, 'M'], ['Ruud K.', 15.2, 'M']
+    ['Joost N.', 14.7, 'M'], ['Kim L.', 24.0, 'F']
   ];
 
   var S = {
-    /** The Internationals with 15 demo members, the signed-in user as owner and player, and next month's event as a draft (step 1). */
+    /** The Internationals with 12 fake members (with the app), the signed-in user as owner and player, and next month's event as a draft (step 1). */
     createDemo: function (user, me) {
       var gid;
       return M.createGroup(user, { name: 'The Internationals', about: 'Monthly individual tournament at Golf Amsteldijk. 9 holes in winter, 18 in summer. Trophy for the winner.',
         defaultFormat: 'stableford', courseId: 'golf-amsteldijk', capDefault: 36 })
         .then(function (id) { gid = id;
-          var ops = DEMO.map(function (d) { return M.addMember(gid, { name: d[0], hcp: d[1], gender: d[2] }); });
+          var ops = DEMO.map(function (d) { return M.addMember(gid, { name: d[0], hcp: d[1], gender: d[2], uid: 'demo-app-' + D.slug(d[0]), demo: true }); });
           ops.push(M.addMember(gid, { id: user.uid, uid: user.uid, name: me.name || user.displayName || 'Me', hcp: me.hcp || 14.5, gender: me.gender || 'M' }));
           return Promise.all(ops);
         })

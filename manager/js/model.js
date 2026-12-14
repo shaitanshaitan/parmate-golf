@@ -128,7 +128,7 @@
     /** Only for the organizer's own record and the prototype's demo members. Real members join through the app (requestJoin). */
     addMember: function (gid, m) {
       var id = m.id || ('demo-' + D.slug(m.name));
-      return D.set(G(gid) + '/members/' + id, { name: m.name, hcp: +m.hcp, gender: m.gender || 'M', status: 'approved', uid: m.uid || null, demo: !m.uid, requestedAt: D.now() }).then(function () { return id; });
+      return D.set(G(gid) + '/members/' + id, { name: m.name, hcp: +m.hcp, gender: m.gender || 'M', status: 'approved', uid: m.uid || null, demo: m.demo != null ? !!m.demo : !m.uid, requestedAt: D.now() }).then(function () { return id; });
     },
 
     /* ── events ── */

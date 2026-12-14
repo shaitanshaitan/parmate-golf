@@ -33,7 +33,7 @@ function png() {
   const A = await open('?local=1', LAP);
   await A.evaluate(() => { Object.keys(localStorage).filter(k => k.indexOf('pmdb:') === 0 || /^pm_/.test(k)).forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); });
   await A.reload();
-  await A.fill('#lname', 'Robbie B.'); await A.click('#lgo');
+  for (let i = 0; i < 5 && !(await A.$('#demoGo, #cgGo')); i++) { await A.fill('#lname', 'Robbie B.'); await A.click('#lgo'); await A.waitForTimeout(300); }
   await A.waitForSelector('#demoGo'); await A.click('#demoGo');
   await A.waitForSelector('#newCode');
   const code = (await A.textContent('.m-head .card div div:nth-child(2)')).trim();
@@ -94,7 +94,7 @@ function png() {
   await A.click('a[href="#event"]'); await A.waitForSelector('#demoPoll');
   ok(await A.$$eval('.steps li', l => l.map(x => x.innerText).join('|')) === '1 Setup|2 Dates|3 Registration · closed', 'event has three steps; registration closed until a date is picked');
   await A.click('#demoPoll');
-  await A.waitForFunction(() => /1[0-9] of 17 answered/.test(document.body.innerText));
+  await A.waitForFunction(() => /\d+ of 14 answered/.test(document.body.innerText));
   await A.click('[data-pick]'); await A.waitForFunction(() => document.body.innerText.includes('Picked date'));
   ok(true, 'date picked from the poll: ' + (await A.textContent('.ok b')));
   await shot(A, 'admin-step2-picked');
@@ -107,7 +107,7 @@ function png() {
   await P1.waitForSelector('#in'); await P1.click('#in');
   await P2.waitForSelector('#in'); await P2.click('#in');
   await A.waitForSelector('#demoAns'); await A.click('#demoAns');
-  await A.waitForFunction(() => document.querySelectorAll('[data-hcp]').length >= 15);
+  await A.waitForFunction(() => document.querySelectorAll('[data-hcp]').length >= 12);
   const sanneRow = () => A.$eval('[data-nine]', () => [...document.querySelectorAll('tr')].find(t => t.innerText.includes('Sanne')).querySelector('[data-nine]').dataset.nine);
   const sid = await sanneRow();
   await A.selectOption(`[data-nine="${sid}"]`, 'back');

@@ -109,14 +109,14 @@
       '<p style="opacity:.9;max-width:480px;margin:0">Dates, registration, handicaps, flights and live scores. Your players use the Parmate app.</p></div>' +
       '<div style="flex:1 1 380px;padding:32px;display:flex;align-items:center;justify-content:center"><div class="card col" style="width:100%;max-width:420px">' +
       '<h2>Sign in</h2>' + (local
-        ? '<p class="muted small" style="margin:0">Demo mode in this browser: type any name.</p><div class="field"><label for="lname">Your name</label><input id="lname" value="Robbie B."></div><button class="btn big" id="lgo">Sign in</button>'
+        ? '<p class="muted small" style="margin:0">Demo mode in this browser: type any name.</p><div class="field"><label for="lname">Your name</label><input id="lname" placeholder="e.g. Jan de Vries" autocomplete="name"></div><button class="btn big" id="lgo">Sign in</button>'
         : '<button class="btn sec" id="gGo">Continue with Google</button><div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="email"></div>' +
           '<div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"></div>' +
           '<button class="btn big" id="eGo">Sign in</button><button class="btn link" id="eNew">No account yet? Create one with this email and password</button>') +
       '</div></div></div>';
   }
   function bindSignIn() {
-    if ($('#lgo')) $('#lgo').onclick = function () { D.auth.signInName($('#lname').value.trim() || 'Organizer'); };
+    if ($('#lgo')) $('#lgo').onclick = function () { var n = $('#lname').value.trim(); if (!n) return U.toast('Type your name first', true); D.auth.signInName(n); };
     if ($('#gGo')) $('#gGo').onclick = function () { D.auth.signInGoogle().catch(U.fail); };
     if ($('#eGo')) $('#eGo').onclick = function () { D.auth.signInEmail($('#em').value.trim(), $('#pw').value).catch(U.fail); };
     if ($('#eNew')) $('#eNew').onclick = function () { D.auth.signUpEmail($('#em').value.trim(), $('#pw').value, $('#em').value.split('@')[0]).catch(U.fail); };

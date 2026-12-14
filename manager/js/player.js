@@ -133,7 +133,7 @@
   function vSignIn() {
     var local = D.mode === 'local';
     return page(head('Parmate', 'Player app · Tournaments demo', null), (S.link ? '<div class="ok">Sign in once and you land on the date poll of your group\'s event.</div>' : '') + '<div class="p-card col"><h2>Sign in</h2>' + (local
-      ? '<p class="muted small" style="margin:0">Demo mode in this browser. Use the same name as on the manager page to play as the organizer, or a new name to try joining.</p><div class="field"><label for="ln">Your name</label><input id="ln" value="Sanne P."></div><button class="btn big" id="lgo">Sign in</button>'
+      ? '<p class="muted small" style="margin:0">Demo mode in this browser. Use the same name as on the manager page to play as the organizer, or a new name to try joining.</p><div class="field"><label for="ln">Your name</label><input id="ln" placeholder="e.g. Jan de Vries" autocomplete="name"></div><button class="btn big" id="lgo">Sign in</button>'
       : '<button class="btn sec" id="gGo">Continue with Google</button><div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="email"></div><div class="field"><label for="pw">Password</label><input id="pw" type="password"></div><button class="btn big" id="eGo">Sign in</button><button class="btn link" id="eNew">Create an account with this email</button>') + '</div>');
   }
   function vMenu() {
