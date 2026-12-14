@@ -14,6 +14,10 @@
 
   var S = {
     /** The Internationals with 12 fake members (with the app), the signed-in user as owner and player, and next month's event as a draft (step 1). */
+    /** Add the 12 fake members (with the app) to an existing group; existing ones are kept. */
+    addDemoMembers: function (gid) {
+      return Promise.all(DEMO.map(function (d) { return M.addMember(gid, { name: d[0], hcp: d[1], gender: d[2], uid: 'demo-app-' + D.slug(d[0]), demo: true }); }));
+    },
     createDemo: function (user, me) {
       var gid;
       return M.createGroup(user, { name: 'The Internationals', about: 'Monthly individual tournament at Golf Amsteldijk. 9 holes in winter, 18 in summer. Trophy for the winner.',

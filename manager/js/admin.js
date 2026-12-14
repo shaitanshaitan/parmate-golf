@@ -191,9 +191,11 @@
       '<div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:46%">Member</th><th scope="col" style="width:18%">HCP</th><th scope="col" style="width:18%">Gender</th><th scope="col" style="width:18%">Account</th></tr></thead><tbody>' +
       preview.map(function (m) { return '<tr><th scope="row" style="font-weight:500">' + esc(m.name) + '</th><td>' + m.hcp + '</td><td>' + (m.gender === 'F' ? 'Woman' : 'Man') + '</td><td class="muted">' + (m.uid ? 'Parmate app' : 'demo data') + '</td></tr>'; }).join('') +
       '</tbody></table></div><a href="#members" style="display:inline-block;margin-top:12px;font-weight:500">All members (' + approved.length + ')</a>' +
+      (S.members.filter(function (m) { return m.demo && m.status === 'approved'; }).length < 12 ? '<div class="row" style="margin-top:12px"><button class="btn gold" id="demoMembers">Test: add 12 demo members</button></div>' : '') +
       '<p class="small muted" style="margin:12px 0 0">Members join only through the Parmate app with the group code, and you approve them. That way every member has their own account and no one is added twice. A guest who plays one event without competing: add them on the Players page of that event.</p></section>');
   }
   function bindHome() {
+    if ($('#demoMembers')) $('#demoMembers').onclick = function () { SEED.addDemoMembers(S.gid).then(function () { U.toast('12 demo members added'); }).catch(U.fail); };
     document.querySelectorAll('[data-approve]').forEach(function (b) { b.onclick = function () { M.setMemberStatus(S.gid, b.dataset.approve, 'approved').then(function () { U.toast('Approved'); }).catch(U.fail); }; });
     document.querySelectorAll('[data-decline]').forEach(function (b) { b.onclick = function () { M.setMemberStatus(S.gid, b.dataset.decline, 'declined').catch(U.fail); }; });
     if ($('#newCode')) $('#newCode').onclick = function () { if (confirm('Make a new group code? The old code stops working; approved members stay in.')) M.newCode(S.gid, S.group).then(function (c) { U.toast('New code ' + c); }).catch(U.fail); };
