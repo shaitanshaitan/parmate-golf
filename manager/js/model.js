@@ -12,7 +12,7 @@
  *                                              format, ctpHoles, birdiePrize, cap, handicapsLocked, flightSize,
  *                                              flightsPublished, concludedAt}
  *     availability/{memberId}                 {dates: [..], name}
- *     entries/{memberId | guest-...}          {name, hcp, gender, tee, nine: null|front|back, answer: in|out, guest, uid, flightId, checked}
+ *     entries/{memberId | guest-...}          {name, hcp, gender, tee, nine: null|front|back, request: null|first|last (noted by the admin), answer: in|out, guest, uid, flightId, checked}
  *     flights/{fid}                           {no, time, startHole, entryIds, uids, scorerUid, scorerName}
  *     scores/{entryId}                        {flightId, h: {"1": 4}, by: {"1": uid}, updatedAt}
  *     pins/{hole}                             {entryId, name, metres, flightId, at}
@@ -180,7 +180,8 @@
     /* ── flights ── */
     drawFlights: function (gid, ev, entries, existing) {
       var ins = entries.filter(function (e) { return e.answer === 'in'; });
-      var groups = C.drawFlights(ins.map(function (e) { return e._id; }), ev.flightSize || 4);
+      var req = {}; ins.forEach(function (e) { if (e.request) req[e._id] = e.request; });
+      var groups = C.applyRequests(C.drawFlights(ins.map(function (e) { return e._id; }), ev.flightSize || 4), req);
       var ops = [];
       (existing || []).forEach(function (f) { ops.push({ type: 'delete', path: E(gid, ev._id) + '/flights/' + f._id }); });
       groups.forEach(function (ids, i) {

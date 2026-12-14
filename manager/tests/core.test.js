@@ -101,4 +101,13 @@ t('nine flag is ignored in a 9-hole event', () => {
   const t = C.playerTotals({ hcp: 9, gender: 'M', tee: 'Medal', nine: 'back' }, nine, {});
   assert.strictEqual(t.nine, null); assert.strictEqual(t.holesPlayed.length, 9);
 });
+t('flight requests: first and last flight are honoured, others are swapped out', () => {
+  const g = [['a', 'b'], ['c', 'd'], ['e', 'f']];
+  const out = C.applyRequests(g, { e: 'first', a: 'last' });
+  assert.ok(out[0].includes('e')); assert.ok(out[2].includes('a'));
+  assert.deepStrictEqual(out.flat().sort(), ['a', 'b', 'c', 'd', 'e', 'f']);
+  // first flight full of requests: the extra request stays unmet
+  const full = C.applyRequests([['a', 'b'], ['c', 'd']], { a: 'first', b: 'first', c: 'first' });
+  assert.ok(full[1].includes('c'));
+});
 console.log(n + ' tests passed');

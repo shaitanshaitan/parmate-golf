@@ -186,6 +186,25 @@
     return out;
   }
 
+  /** Honour flight requests the admin noted (made in person): {id: 'first'|'last'}. Swaps a requested player into
+   *  the first or last flight with someone who asked for nothing there. A request that can't fit stays unmet. */
+  function applyRequests(groups, req) {
+    var g = groups.map(function (x) { return x.slice(); }), n = g.length;
+    if (n < 2) return g;
+    ['first', 'last'].forEach(function (kind) {
+      var target = kind === 'first' ? 0 : n - 1;
+      Object.keys(req || {}).forEach(function (id) {
+        if (req[id] !== kind || g[target].indexOf(id) >= 0) return;
+        var from = -1; g.forEach(function (fl, i) { if (fl.indexOf(id) >= 0) from = i; });
+        if (from < 0) return;
+        var swap = g[target].filter(function (x) { return !req[x]; })[0];
+        if (!swap) return;
+        g[target][g[target].indexOf(swap)] = id; g[from][g[from].indexOf(id)] = swap;
+      });
+    });
+    return g;
+  }
+
   /** "10:20" + minutes → "10:30" */
   function addMinutes(hhmm, mins) {
     var p = String(hhmm || '10:00').split(':'), t = (+p[0]) * 60 + (+p[1]) + mins;
@@ -202,7 +221,7 @@
     courseHandicap: courseHandicap, playingHandicap: playingHandicap, strokesPerHole: strokesPerHole,
     stablefordPoints: stablefordPoints, playerTotals: playerTotals, rank: rank, fmtToPar: fmtToPar,
     randomCode: randomCode, shuffle: shuffle, flightSizes: flightSizes, drawFlights: drawFlights,
-    addMinutes: addMinutes, par3Holes: par3Holes, cappedIndex: cappedIndex, defaultTeeFor: defaultTeeFor, holesPlayed: holesPlayed, nineTee: nineTee };
+    addMinutes: addMinutes, par3Holes: par3Holes, cappedIndex: cappedIndex, defaultTeeFor: defaultTeeFor, applyRequests: applyRequests, holesPlayed: holesPlayed, nineTee: nineTee };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PMCore = api;
 })(this);

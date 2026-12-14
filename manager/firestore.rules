@@ -98,7 +98,9 @@ service cloud.firestore {
                                 && request.resource.data.uid == me()
                                 && request.resource.data.answer in ['in', 'out']
                                 && request.resource.data.flightId == null
-                                && request.resource.data.checked == false;
+                                && request.resource.data.checked == false
+                                // Flight requests are made in person; only the admin notes them.
+                                && request.resource.data.get('request', null) == (resource == null ? null : resource.data.get('request', null));
         }
 
         match /flights/{fid} {

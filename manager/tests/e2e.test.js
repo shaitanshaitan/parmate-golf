@@ -117,7 +117,15 @@ function png() {
   ok(/plays off 36 \(cap\)/.test(anna) && /\b39\b/.test(anna), 'Anna 48.5 is capped at 36 and plays off 39 on 18 holes');
   await shot(A, 'admin-players-18');
   await A.click('#lock');
-  await A.click('a[href="#flights"]'); await A.waitForSelector('#fDraw'); await A.click('#fDraw'); await A.waitForSelector('.flight');
+  await A.click('a[href="#flights"]'); await A.waitForSelector('#fDraw');
+  const annaId = await A.evaluate(() => window.PMAdminState.entries.find(x => x.name === 'Anna S.')._id);
+  await A.selectOption('#rqWho', annaId); await A.selectOption('#rqWhat', 'last'); await A.click('#rqGo');
+  await A.waitForFunction(() => document.body.innerText.includes('Anna S. asked for the last flight'));
+  ok(true, 'admin notes a flight request made in person');
+  await A.click('#fDraw'); await A.waitForSelector('.flight');
+  await A.waitForFunction(() => { const S = window.PMAdminState, a = S.entries.find(x => x.name === 'Anna S.'); return S.flights.length && a.flightId === S.flights[S.flights.length - 1]._id && document.body.innerText.includes('Request met:'); });
+  ok(true, 'draw puts Anna in the last flight and shows Request met');
+  await shot(A, 'admin-flight-request');
   // make sure Robbie and Sanne share a flight, so the scorecard shows the back-9 column
   const fl = await A.evaluate(() => { const S = window.PMAdminState, f = n => (S.entries.find(x => x.name === n) || {}).flightId; return [f('Robbie B.'), f('Sanne P.')]; });
   if (fl[0] !== fl[1]) {

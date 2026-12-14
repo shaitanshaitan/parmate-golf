@@ -627,8 +627,8 @@
           var e = byId[id] || { name: id, hcp: '' };
           var open = editable && S.moveOpen === id;
           return '<li data-eid="' + id + '"' + (editable ? ' class="dragitem"' : '') + '><span class="grip" aria-hidden="true">⋮⋮</span>' +
-            '<span style="flex:1;min-width:0">' + esc(e.name) + (e.guest ? ' <span class="small muted">guest</span>' : '') + '</span>' +
-            '<span class="small muted">' + (typeof e.hcp === 'number' ? e.hcp.toFixed(1) : esc(e.hcp)) + ' · ' + teeShort(e) + (e.nine ? ' · ' + (e.nine === 'back' ? 'back 9 from hole 10' : 'front 9') : '') + '</span>' +
+            '<span style="flex:1;min-width:70px">' + esc(e.name) + (e.guest ? ' <span class="small muted">guest</span>' : '') + '</span>' +
+            '<span class="small muted" style="text-align:right">' + (typeof e.hcp === 'number' ? e.hcp.toFixed(1) : esc(e.hcp)) + ' · ' + teeShort(e) + (e.nine ? ' · ' + (e.nine === 'back' ? 'back 9 from hole 10' : 'front 9') : '') + '</span>' +
             (editable ? '<button class="movebtn" data-moveopen="' + id + '" aria-expanded="' + open + '" aria-label="Move ' + esc(e.name) + ' to another flight">Move</button>' : '') + '</li>' +
             (open ? '<li class="movemenu" role="group" aria-label="Move ' + esc(e.name) + ' to"><span class="small muted">Move to</span>' + S.flights.filter(function (x) { return x._id !== f._id; }).map(function (x) {
               var full = x.entryIds.length >= MAX_FLIGHT;
@@ -645,12 +645,32 @@
         (S.flights.length ? '<button class="btn" id="fPub" style="align-self:flex-end">Publish flights</button>' : '')
       : ev.status === 'live' ? '<span class="pill" style="align-self:center">Published</span><button class="btn sec" id="fUnpub">Unpublish flights</button>' : '<span class="pill grey">Round concluded</span>';
     return shell('<div class="m-head"><div><h1>Flights</h1><p class="muted" style="margin:6px 0 0">' + sub + '</p></div><div class="row" style="align-items:flex-end">' + controls + '</div></div>' +
-      (editable && S.flights.length ? '<div class="note">Drag a name onto another flight, or use Move. Publishing sends every player a notification with their tee time, locks the handicaps and starts the round.</div>' : '') +
+      (editable && S.flights.length ? '<div class="ok">Drag a name onto another flight, or use Move. Publishing locks the handicaps and starts the round.</div>' : '') +
       (ev.status === 'live' ? '<div class="note">Flights are published and the round is live, so they can\'t be changed. Need a last change? Unpublish the flights, change players or flights, then publish again.' + (anyScores ? ' Scores already entered stay.' : '') + '</div>' : '') +
       (S.flights.length ? '' : '<div class="note">Flights are drawn at random from the players who are in. Afterwards you can drag a name to another flight.</div>') +
+      requestsBox(ev, ins, editable) +
       '<div class="grid">' + cards + '</div>' +
       (S.flights.length ? '<p class="muted small" style="margin:0">Tee times fill in from the first tee and the minutes between flights. Use the pencil to give one flight a different time; the other flights keep theirs.</p>' +
         '<p class="muted small" style="margin:0">No scorer is set here: on the day, a player in each flight offers to score in the app, and any flight member can take over.</p>' : ''));
+  }
+  /** Requests come to the admin in person (e.g. "can I go out first?"); only the admin notes them. */
+  function requestsBox(ev, ins, editable) {
+    var reqs = ins.filter(function (e) { return e.request; }), last = S.flights.length ? S.flights[S.flights.length - 1] : null;
+    var word = { first: 'the first flight', last: 'the last flight' };
+    function met(e) {
+      if (!S.flights.length) return null;
+      var f = e.request === 'first' ? S.flights[0] : last; return f && f.entryIds.indexOf(e._id) >= 0;
+    }
+    var lines = reqs.map(function (e) {
+      var m = met(e);
+      return '<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span>' + (m === null ? '' : m ? '<b style="color:var(--brand)">Request met:</b> ' : '<b style="color:var(--red)">Not met:</b> ') +
+        esc(e.name) + ' asked for ' + word[e.request] + '.</span>' + (editable ? '<button class="btn link" style="color:var(--red)" data-unreq="' + e._id + '">Remove</button>' : '') + '</div>';
+    }).join('');
+    var free = ins.filter(function (e) { return !e.request; });
+    return '<section class="note col" style="gap:8px"><b>Requests</b>' + (lines || '<span>No requests. Players ask you in person; you note them here and the draw takes them into account.</span>') +
+      (editable ? '<div class="row" style="gap:8px"><select id="rqWho" aria-label="Player"><option value="">Choose a player</option>' + free.map(function (e) { return '<option value="' + e._id + '">' + esc(e.name) + '</option>'; }).join('') + '</select>' +
+        '<select id="rqWhat" aria-label="Request"><option value="first">First flight</option><option value="last">Last flight</option></select><button class="btn sec" id="rqGo">Add request</button></div>' : '') +
+      (S.flights.length ? '<span class="small">Publishing sends every player a notification with their tee time.</span>' : '') + '</section>';
   }
   function moveEntry(entryId, toFid) {
     var to = S.flights.filter(function (f) { return f._id === toFid; })[0], from = S.flights.filter(function (f) { return f.entryIds.indexOf(entryId) >= 0; })[0];
@@ -719,6 +739,11 @@
       var v = $('#ftTime').value; if (!v) return;
       M.setFlightTime(gid, S.ev._id, b.dataset.savetime, v).then(function () { S.editTime = null; clean('ftTime'); U.toast('Tee time changed'); }).catch(U.fail);
     }; });
+    if ($('#rqGo')) $('#rqGo').onclick = function () {
+      var id = $('#rqWho').value; if (!id) return U.toast('Choose a player first', true);
+      clean('rqWho'); M.updateEntry(gid, S.ev._id, id, { request: $('#rqWhat').value }).then(function () { U.toast(S.flights.length ? 'Request noted: draw again or move the player to meet it' : 'Request noted: the draw will take it into account'); }).catch(U.fail);
+    };
+    document.querySelectorAll('[data-unreq]').forEach(function (b) { b.onclick = function () { M.updateEntry(gid, S.ev._id, b.dataset.unreq, { request: null }).catch(U.fail); }; });
     if ($('#fUnpub')) $('#fUnpub').onclick = function () {
       var n = S.scores.filter(function (sc) { return Object.keys(sc.h || {}).length; }).length;
       if (!confirm('Unpublish the flights? The round stops being live until you publish again.' + (n ? ' Scores already entered stay.' : ''))) return;
