@@ -20,7 +20,8 @@ t('18-hole playing handicap uses the full index', () => {
   assert.strictEqual(C.playingHandicap(14.5, C.teeFor(eighteen, 'M'), 18), 13);
 });
 t('ladies never fall back to men tees', () => {
-  assert.strictEqual(C.teeFor(nine, 'F', 'Champion'), null);
+  const t = C.teeFor(nine, 'F', 'Champion');           // no ladies' Champion tee at Amsteldijk
+  assert.ok(nine.women.includes(t)); assert.strictEqual(t.label, 'Forward');
 });
 t('strokes follow stroke index, lowest SI first', () => {
   const st = C.strokesPerHole(4, nine.indexPerHole); // SI [17,1,3,11,13,7,9,5,15]
@@ -72,4 +73,32 @@ t('codes use the shared alphabet', () => {
 });
 t('tee times', () => { assert.strictEqual(C.addMinutes('10:20', 30), '10:50'); });
 t('par 3 holes of Amsteldijk', () => { assert.deepStrictEqual(C.par3Holes(nine), [1, 4, 7, 9]); });
+t('handicap cap: index above the cap plays off the cap on its own tee', () => {
+  const anna = { hcp: 48.5, gender: 'F', tee: 'Forward' };
+  assert.strictEqual(C.cappedIndex(48.5, 36), 36); assert.strictEqual(C.cappedIndex(12.2, 36), 12.2); assert.strictEqual(C.cappedIndex(48.5, null), 48.5);
+  const t18 = C.playerTotals(anna, eighteen, {}, { cap: 36 });
+  assert.strictEqual(t18.ph, 39); assert.strictEqual(t18.capped, 48.5);
+  assert.strictEqual(C.playerTotals(anna, nine, {}, { cap: 36 }).ph, 19);   // cap first, then half: 36 -> 18
+  assert.strictEqual(C.playerTotals(anna, nine, {}).ph, 26);                  // no cap
+});
+t('9 holes in an 18-hole event: back nine uses the 9-hole handicap and only holes 10-18', () => {
+  const pieter = { hcp: 33, gender: 'M', tee: 'Medal', nine: 'back' };
+  const t = C.playerTotals(pieter, eighteen, { '1': 5, '10': 4, '11': 5 }, { nineLoop: nine });
+  assert.strictEqual(t.ph, 16);
+  assert.deepStrictEqual(t.holesPlayed, [10, 11, 12, 13, 14, 15, 16, 17, 18]);
+  assert.strictEqual(t.thru, 2);                                   // hole 1 is ignored
+  assert.deepStrictEqual(t.strokes.slice(0, 9), [0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  assert.deepStrictEqual(t.strokes.slice(9), [1, 2, 2, 2, 2, 2, 2, 2, 1]);   // same spread as the 9-hole card
+  const full = {}; for (let h = 10; h <= 18; h++) full[h] = 5;
+  assert.ok(C.playerTotals(pieter, eighteen, full, { nineLoop: nine }).complete);
+});
+t('9 holes in an 18-hole event: front nine', () => {
+  const hanna = { hcp: 11.5, gender: 'F', tee: 'Forward', nine: 'front' };
+  const t = C.playerTotals(hanna, eighteen, {}, { nineLoop: nine });
+  assert.strictEqual(t.ph, 6); assert.deepStrictEqual(t.holesPlayed, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+});
+t('nine flag is ignored in a 9-hole event', () => {
+  const t = C.playerTotals({ hcp: 9, gender: 'M', tee: 'Medal', nine: 'back' }, nine, {});
+  assert.strictEqual(t.nine, null); assert.strictEqual(t.holesPlayed.length, 9);
+});
 console.log(n + ' tests passed');

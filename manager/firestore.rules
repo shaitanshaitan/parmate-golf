@@ -25,16 +25,16 @@ service cloud.firestore {
     function inFlight(gid, eid, fid) { return me() in flightDoc(gid, eid, fid).uids; }
     function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
 
-    // Course data: anyone signed in may read; it can be created once (seed) and never changed here.
+    // Course data: since version 1.1 the prototype reads a bundled copy of the course database (js/courses.json).
     match /courses/{courseId} {
       allow read: if signedIn();
-      allow create: if signedIn() && courseId == 'golf-amsteldijk';
     }
 
     // Join codes: look one up by its exact code only (no listing).
     match /groupCodes/{code} {
       allow get: if signedIn();
       allow create: if signedIn() && getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.admins.get(me(), '') in ['owner', 'organizer'];
+      allow update: if signedIn() && isOrganizer(resource.data.groupId) && request.resource.data.groupId == resource.data.groupId;
       allow delete: if signedIn() && isOrganizer(resource.data.groupId);
     }
 
@@ -48,8 +48,10 @@ service cloud.firestore {
       allow list: if signedIn() && me() in resource.data.adminUids;
       allow create: if signedIn() && request.resource.data.ownerUid == me()
                     && request.resource.data.admins[me()] == 'owner' && me() in request.resource.data.adminUids;
+      // Organizers edit the group profile (name, description, logo, home course, handicap cap); only the owner changes admins.
       allow update: if isOrganizer(gid) && request.resource.data.ownerUid == resource.data.ownerUid
-                    && (isOwner(gid) || (request.resource.data.admins == resource.data.admins && request.resource.data.adminUids == resource.data.adminUids));
+                    && (isOwner(gid) || (request.resource.data.admins == resource.data.admins && request.resource.data.adminUids == resource.data.adminUids))
+                    && (request.resource.data.get('logo', null) == null || request.resource.data.logo.size() < 300000);
       allow delete: if isOwner(gid);
 
       match /members/{mid} {
@@ -59,13 +61,23 @@ service cloud.firestore {
                           && request.resource.data.status == 'pending'
                           && get(/databases/$(database)/documents/groupCodes/$(request.resource.data.code)).data.groupId == gid)
                       || isOrganizer(gid);
-        // Organizers approve or change; a member may edit only their own name, handicap and gender.
+        // Organizers approve, decline or remove; a member may edit only their own name, handicap and gender;
+        // a removed or declined player may ask again with a valid code (back to pending).
         allow update: if isOrganizer(gid)
-                      || (signedIn() && mid == me() && onlyChanges(['name', 'hcp', 'gender']));
+                      || (signedIn() && mid == me() && onlyChanges(['name', 'hcp', 'gender']))
+                      || (signedIn() && mid == me() && resource.data.status in ['removed', 'declined']
+                          && request.resource.data.status == 'pending' && request.resource.data.uid == me()
+                          && get(/databases/$(database)/documents/groupCodes/$(request.resource.data.code)).data.groupId == gid);
         allow delete: if isOrganizer(gid) || (signedIn() && mid == me());
       }
 
+      // Event templates: organizers only.
+      match /templates/{tid} {
+        allow read, write: if isOrganizer(gid);
+      }
+
       match /events/{eid} {
+        // Drafts (status 'draft') are filtered out in the player page; members can't change them.
         allow read: if canSee(gid);
         allow create, delete: if isOrganizer(gid);
         allow update: if isAdmin(gid)
@@ -92,9 +104,10 @@ service cloud.firestore {
         match /flights/{fid} {
           allow read: if canSee(gid);
           allow write: if isAdmin(gid);
-          // A player in the flight may take on (or over) the scorer role.
-          allow update: if isMember(gid) && inFlight(gid, eid, fid) && onlyChanges(['scorerUid', 'scorerName'])
-                        && request.resource.data.scorerUid == me();
+          // A player in the flight may take on (or over) the scorer role, or finish the flight's round.
+          allow update: if isMember(gid) && inFlight(gid, eid, fid)
+                        && ((onlyChanges(['scorerUid', 'scorerName', 'scorerAt']) && request.resource.data.scorerUid == me())
+                            || (onlyChanges(['finishedAt', 'finishedBy']) && request.resource.data.finishedBy == me()));
         }
 
         match /scores/{entryId} {

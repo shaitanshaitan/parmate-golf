@@ -17,12 +17,23 @@
   /** Default tee: men play Medal (yellow), ladies Forward (red), as The Internationals do. */
   function defaultTee(gender) { return gender === 'F' ? 'Forward' : 'Medal'; }
 
-  /** Find the tee object for a gender in a loop. Never falls back to the other gender's data. */
+  var MEN_PREF = ['medal', 'geel', 'yellow'], WOMEN_PREF = ['forward', 'rood', 'red'];
+  /** Default tee of a loop: men yellow/Medal, ladies red/Forward; otherwise the middle (men) or last (ladies) tee. */
+  function defaultTeeFor(loop, gender) {
+    var list = gender === 'F' ? (loop.women || []) : (loop.tees || []);
+    if (!list.length) return null;
+    var pref = gender === 'F' ? WOMEN_PREF : MEN_PREF;
+    for (var p = 0; p < pref.length; p++) for (var i = 0; i < list.length; i++) if (String(list[i].label).toLowerCase().indexOf(pref[p]) >= 0) return list[i];
+    return gender === 'F' ? list[list.length - 1] : list[Math.floor((list.length - 1) / 2)];
+  }
+
+  /** Find the tee object for a gender in a loop; an unknown label falls back to that gender's default tee.
+   *  Never falls back to the other gender's data. */
   function teeFor(loop, gender, teeLabel) {
     var list = gender === 'F' ? (loop.women || []) : (loop.tees || []);
     var label = teeLabel || defaultTee(gender);
     for (var i = 0; i < list.length; i++) if (list[i].label === label) return list[i];
-    return null;
+    return defaultTeeFor(loop, gender);
   }
 
   function courseHandicap(index, tee, holes) {
@@ -63,20 +74,61 @@
     return Math.max(0, par + strokes - gross + 2);
   }
 
+  /** Handicap index used for play: the event's cap applies before anything else (WHS 7.2a terms of competition). */
+  function cappedIndex(hcp, cap) {
+    if (cap == null || cap === '' || isNaN(cap) || hcp == null) return hcp;
+    return hcp > +cap ? +cap : hcp;
+  }
+
+  /** 9-hole tee data for a player playing only half of an 18-hole loop. Uses the course's own 9-hole loop
+   *  when it has one (WHS 9-hole ratings), else half the 18-hole rating with the same slope. */
+  function nineTee(loop18, nineLoop, gender, teeLabel, holeNos) {
+    if (nineLoop && nineLoop.front !== undefined) nineLoop = holeNos[0] > 9 ? nineLoop.back : nineLoop.front;
+    if (nineLoop) { var t = teeFor(nineLoop, gender, teeLabel); if (t) return t; }
+    var t18 = teeFor(loop18, gender, teeLabel); if (!t18) return null;
+    var par = holeNos.reduce(function (a, h) { return a + loop18.parPerHole[h - 1]; }, 0);
+    return { label: t18.label, rating: round1(t18.rating / 2), slope: t18.slope, par: par };
+  }
+
+  /** Hole numbers a player plays: all, or the front/back nine of an 18-hole loop. */
+  function holesPlayed(loop, nine) {
+    var out = [], from = 1, to = loop.holes;
+    if (nine && loop.holes === 18) { from = nine === 'back' ? 10 : 1; to = from + 8; }
+    for (var h = from; h <= to; h++) out.push(h);
+    return out;
+  }
+
   /**
    * Totals for one player.
-   * entry: {hcp, gender, tee}; loop: course loop; scores: {"1":4,...} (hole numbers 1-based)
+   * entry: {hcp, gender, tee, nine?: 'front'|'back'}; loop: course loop; scores: {"1":4,...} (hole numbers 1-based)
+   * opts: allowance number (legacy) or {allowance, cap, nineLoop}
+   *   cap: maximum Handicap Index for the event; nineLoop: the course's 9-hole loop, for 9-of-18 players.
    */
-  function playerTotals(entry, loop, scores, allowance) {
-    var holes = loop.holes, par = loop.parPerHole, si = loop.indexPerHole;
-    var tee = teeFor(loop, entry.gender, entry.tee);
-    var ph = playingHandicap(entry.hcp, tee, holes, allowance);
-    var st = strokesPerHole(ph || 0, si);
-    var r = { ph: ph, thru: 0, gross: 0, points: 0, netToPar: 0, parThru: 0, pickups: 0,
-              front: { gross: 0, points: 0 }, back: { gross: 0, points: 0 }, perHole: [], birdies: [] };
-    for (var h = 1; h <= holes; h++) {
+  function playerTotals(entry, loop, scores, opts) {
+    if (typeof opts === 'number') opts = { allowance: opts };
+    opts = opts || {};
+    var par = loop.parPerHole, si = loop.indexPerHole;
+    var nine = loop.holes === 18 && (entry.nine === 'front' || entry.nine === 'back') ? entry.nine : null;
+    var played = holesPlayed(loop, nine);
+    var idx = cappedIndex(entry.hcp, opts.cap);
+    var tee, ph;
+    if (nine) {
+      tee = nineTee(loop, opts.nineLoop, entry.gender, entry.tee, played);
+      ph = playingHandicap(idx, tee, 9, opts.allowance);
+    } else {
+      tee = teeFor(loop, entry.gender, entry.tee);
+      ph = playingHandicap(idx, tee, loop.holes, opts.allowance);
+    }
+    // strokes over the holes actually played, hardest first by the card's stroke index
+    var stSub = strokesPerHole(ph || 0, played.map(function (h) { return si[h - 1]; }));
+    var st = new Array(loop.holes).fill(0);
+    played.forEach(function (h, i) { st[h - 1] = stSub[i]; });
+    var r = { ph: ph, index: idx, capped: idx !== entry.hcp ? entry.hcp : null, nine: nine, holesPlayed: played,
+              thru: 0, gross: 0, points: 0, netToPar: 0, parThru: 0, pickups: 0,
+              front: { gross: 0, points: 0 }, back: { gross: 0, points: 0 }, perHole: [], birdies: [], strokes: st };
+    for (var h = 1; h <= loop.holes; h++) {
       var g = scores ? scores[String(h)] : null;
-      if (g == null || g === '') { r.perHole.push(null); continue; }
+      if (played.indexOf(h) < 0 || g == null || g === '') { r.perHole.push(null); continue; }
       var p = par[h - 1], s = st[h - 1], pts = stablefordPoints(g, p, s);
       r.thru++;
       r.points += pts;
@@ -86,7 +138,7 @@
       if (g <= p - 1) r.birdies.push(h);
       r.perHole.push({ gross: g, points: pts, strokes: s });
     }
-    r.complete = r.thru === holes;
+    r.complete = r.thru === played.length;
     return r;
   }
 
@@ -150,7 +202,7 @@
     courseHandicap: courseHandicap, playingHandicap: playingHandicap, strokesPerHole: strokesPerHole,
     stablefordPoints: stablefordPoints, playerTotals: playerTotals, rank: rank, fmtToPar: fmtToPar,
     randomCode: randomCode, shuffle: shuffle, flightSizes: flightSizes, drawFlights: drawFlights,
-    addMinutes: addMinutes, par3Holes: par3Holes };
+    addMinutes: addMinutes, par3Holes: par3Holes, cappedIndex: cappedIndex, defaultTeeFor: defaultTeeFor, holesPlayed: holesPlayed, nineTee: nineTee };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PMCore = api;
 })(this);

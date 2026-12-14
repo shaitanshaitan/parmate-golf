@@ -1,17 +1,18 @@
 /* Parmate Scramble Manager · data model and actions
  *
- * courses/{courseId}                          course data (create-only, copied from the live course list)
+ * courses                                     bundled read-only copy of the Parmate course database (js/courses.json)
  * groupCodes/{CODE}                           {groupId, name, courseName}  lookup for joining by code
  * users/{uid}                                 {groups: {gid: true}}        which groups a player asked to join
- * groups/{gid}                                {name, about, courseId, courseName, defaultFormat, code,
- *                                              ownerUid, admins: {uid: role}, adminUids: [uid], createdAt}
- *   members/{memberId}                        {name, hcp, gender, status: pending|approved|declined, uid|null, demo}
- *   events/{eid}                              {name, status: poll|open|live|done, pollDates, pollClosesAt, date,
- *                                              closesAt, firstTee, interval, startType, holes, loopName, par,
- *                                              format, ctpHoles, birdiePrize, handicapsLocked, flightSize,
+ * groups/{gid}                                {name, about, logo (small data URL), courseId, courseName, capDefault,
+ *                                              defaultFormat, code, ownerUid, admins: {uid: role}, adminUids: [uid], createdAt}
+ *   members/{memberId}                        {name, hcp, gender, status: pending|approved|declined|removed, uid|null, demo}
+ *   templates/{tid}                           {name, fields: {courseId, loopName, format, startType, firstTee, interval, ctpHoles, birdiePrize, cap}}
+ *   events/{eid}                              {name, status: draft|poll|open|live|done, pollDates, answerBy, invitedAt, date,
+ *                                              closesAt, firstTee, interval, startType, courseId, courseName, loopName, holes,
+ *                                              format, ctpHoles, birdiePrize, cap, handicapsLocked, flightSize,
  *                                              flightsPublished, concludedAt}
  *     availability/{memberId}                 {dates: [..], name}
- *     entries/{memberId | guest-...}          {name, hcp, gender, tee, answer: in|out, guest, uid, flightId, checked}
+ *     entries/{memberId | guest-...}          {name, hcp, gender, tee, nine: null|front|back, answer: in|out, guest, uid, flightId, checked}
  *     flights/{fid}                           {no, time, startHole, entryIds, uids, scorerUid, scorerName}
  *     scores/{entryId}                        {flightId, h: {"1": 4}, by: {"1": uid}, updatedAt}
  *     pins/{hole}                             {entryId, name, metres, flightId, at}
@@ -24,24 +25,34 @@
   var E = function (gid, eid) { return G(gid) + '/events/' + eid; };
   var courseCache = {};
 
+  var bundle = null;
+  function courses() {
+    if (bundle) return bundle;
+    bundle = fetch(new URL('js/courses.json', window.PM_BASE || location.href).href).then(function (r) { return r.json(); })
+      .then(function (j) { return j.courses; });
+    return bundle;
+  }
   function loadCourse(courseId) {
     if (courseCache[courseId]) return Promise.resolve(courseCache[courseId]);
-    return D.get('courses/' + courseId).then(function (c) {
-      if (c) { courseCache[courseId] = c; return c; }
-      return fetch(new URL('js/course-amsteldijk.json', window.PM_BASE || location.href).href).then(function (r) { return r.json(); })
-        .then(function (bundled) { courseCache[courseId] = bundled; return bundled; });
+    return courses().then(function (list) {
+      var c = list.filter(function (x) { return x.courseId === (courseId || 'golf-amsteldijk'); })[0] || list[0];
+      courseCache[courseId] = c; return c;
     });
   }
-  function ensureCourse() {
-    return D.get('courses/golf-amsteldijk').then(function (c) {
-      if (c) return c;
-      return fetch(new URL('js/course-amsteldijk.json', window.PM_BASE || location.href).href).then(function (r) { return r.json(); })
-        .then(function (data) { return D.set('courses/golf-amsteldijk', data).then(function () { return data; }); });
-    });
-  }
-  function loopOf(course, holes) {
-    var l = (course.loops || []).filter(function (x) { return x.holes === holes; })[0];
+  function ensureCourse(courseId) { return loadCourse(courseId || 'golf-amsteldijk'); }
+  /** The loop an event plays (by name, else by number of holes). */
+  function loopOf(course, holesOrEv) {
+    var ev = typeof holesOrEv === 'object' && holesOrEv ? holesOrEv : { holes: holesOrEv };
+    var l = ev.loopName ? (course.loops || []).filter(function (x) { return x.name === ev.loopName; })[0] : null;
+    l = l || (course.loops || []).filter(function (x) { return x.holes === ev.holes; })[0];
     return l || course.loops[0];
+  }
+  /** For an 18-hole loop: the 9-hole loops that match its front and back nine (same pars), for 9-of-18 players. */
+  function nineLoops(course, loop) {
+    if (!loop || loop.holes !== 18) return null;
+    var nines = (course.loops || []).filter(function (x) { return x.holes === 9; });
+    function match(pars) { return nines.filter(function (n) { return n.parPerHole.join() === pars.join(); })[0] || null; }
+    return { front: match(loop.parPerHole.slice(0, 9)), back: match(loop.parPerHole.slice(9)) };
   }
 
   function uniqueCode() {
@@ -56,21 +67,30 @@
   }
 
   var M = {
-    G: G, E: E, loadCourse: loadCourse, ensureCourse: ensureCourse, loopOf: loopOf,
+    G: G, E: E, loadCourse: loadCourse, ensureCourse: ensureCourse, loopOf: loopOf, nineLoops: nineLoops, courses: courses,
+    /** Scoring options for an event: its handicap cap and the 9-hole loops for 9-of-18 players. */
+    opts: function (ev, course, loop) { return { cap: ev && ev.cap != null && ev.cap !== '' ? +ev.cap : null, nineLoop: course ? nineLoops(course, loop) : null }; },
 
     /* ── groups ── */
     createGroup: function (user, info) {
       var gid = D.newId();
-      return Promise.all([uniqueCode(), ensureCourse()]).then(function (r) {
+      return Promise.all([uniqueCode(), ensureCourse(info.courseId)]).then(function (r) {
         var code = r[0], course = r[1];
         var admins = {}; admins[user.uid] = 'owner';
         var adminNames = {}; adminNames[user.uid] = user.displayName || 'Owner';
-        var group = { name: info.name, about: info.about || '', courseId: 'golf-amsteldijk', courseName: course.name,
+        var group = { name: info.name, about: info.about || '', logo: null, courseId: course.courseId, courseName: course.name,
+          capDefault: info.capDefault == null ? null : +info.capDefault,
           defaultFormat: info.defaultFormat || 'stableford', code: code, ownerUid: user.uid, admins: admins,
           adminNames: adminNames, adminUids: [user.uid], createdAt: D.now() };
         return D.set(G(gid), group)
           .then(function () { return D.set('groupCodes/' + code, { groupId: gid, name: info.name, courseName: course.name }); })
           .then(function () { return gid; });
+      });
+    },
+    /** Group profile: name, description, logo, home course, handicap cap default. Keeps the join code's name in step. */
+    updateGroup: function (gid, group, patch) {
+      return D.update(G(gid), patch).then(function () {
+        if (patch.name || patch.courseName) return D.set('groupCodes/' + group.code, { groupId: gid, name: patch.name || group.name, courseName: patch.courseName || group.courseName });
       });
     },
     myAdminGroups: function (uid) { return D.list('groups', ['adminUids', 'array-contains', uid]); },
@@ -102,6 +122,8 @@
           .then(function () { return gc; });
       });
     },
+    /** Remove a member: no access to events any more; past results stay in the season. */
+    removeMember: function (gid, mid) { return D.update(G(gid) + '/members/' + mid, { status: 'removed', removedAt: D.now() }); },
     setMemberStatus: function (gid, mid, status) { return D.update(G(gid) + '/members/' + mid, { status: status, decidedAt: D.now() }); },
     addMember: function (gid, m) {
       var id = m.id || ('demo-' + D.slug(m.name));
@@ -111,9 +133,26 @@
     /* ── events ── */
     createEvent: function (gid, ev) {
       var eid = D.newId();
-      var data = Object.assign({ status: 'poll', createdAt: D.now(), firstTee: '10:20', interval: 10, startType: 'tee', startHole: 1,
-        holes: 9, format: 'stableford', ctpHoles: [1, 9], birdiePrize: true, handicapsLocked: false, flightSize: 4, flightsPublished: false }, ev);
+      var data = Object.assign({ status: 'draft', createdAt: D.now(), firstTee: '10:20', interval: 10, startType: 'tee', startHole: 1,
+        holes: 9, format: 'stableford', ctpHoles: [1, 9], birdiePrize: true, cap: null, pollDates: [], answerBy: '', date: '', closesAt: '',
+        handicapsLocked: false, flightSize: 4, flightsPublished: false }, ev);
       return D.set(E(gid, eid), data).then(function () { return eid; });
+    },
+    /** Step 2: members get the date poll (in-app notification; the admin may also share the link on WhatsApp). */
+    sendInvitation: function (gid, eid, ev) {
+      return D.update(E(gid, eid), { status: 'poll', invitedAt: D.now() })
+        .then(function () { return M.feed(gid, eid, 'info', 'New event: ' + ev.name + '. Mark the dates you can play' + (ev.answerBy ? ' before ' + ev.answerBy : '') + '.'); });
+    },
+    /** Link members open from WhatsApp: the Parmate player page on this event. */
+    eventLink: function (gid, eid) {
+      var base = new URL('play/', window.PM_BASE || location.href).href;
+      return base + (location.search || '') + '#ev/' + gid + '/' + eid;
+    },
+    /** Templates keep course, holes, format, start, side games and the cap; never dates. */
+    saveTemplate: function (gid, name, ev) {
+      var f = {}; ['courseId', 'courseName', 'loopName', 'holes', 'format', 'startType', 'firstTee', 'interval', 'ctpHoles', 'birdiePrize', 'cap', 'flightSize']
+        .forEach(function (k) { if (ev[k] !== undefined) f[k] = ev[k]; });
+      return D.add(G(gid) + '/templates', { name: name, fields: f, at: D.now() });
     },
     updateEvent: function (gid, eid, patch) { return D.update(E(gid, eid), patch); },
     setAvailability: function (gid, eid, mid, name, dates) { return D.set(E(gid, eid) + '/availability/' + mid, { dates: dates, name: name, at: D.now() }); },
@@ -162,7 +201,7 @@
     publishFlights: function (gid, eid) { return D.update(E(gid, eid), { flightsPublished: true, status: 'live', handicapsLocked: true }); },
 
     /* ── round ── */
-    claimScorer: function (gid, eid, fid, user) { return D.update(E(gid, eid) + '/flights/' + fid, { scorerUid: user.uid, scorerName: user.displayName || 'Player' }); },
+    claimScorer: function (gid, eid, fid, user) { return D.update(E(gid, eid) + '/flights/' + fid, { scorerUid: user.uid, scorerName: user.displayName || 'Player', scorerAt: D.now() }); },
     setScore: function (gid, eid, entryId, fid, hole, value, uid) {
       var h = {}; h[String(hole)] = value; var by = {}; by[String(hole)] = uid;
       return D.set(E(gid, eid) + '/scores/' + entryId, { flightId: fid, h: h, by: by, updatedAt: D.now() }, { merge: true });
@@ -181,17 +220,26 @@
     reopen: function (gid, eid) { return D.update(E(gid, eid), { status: 'live', concludedAt: null }); },
 
     /* ── leaderboard ── */
-    board: function (ev, loop, entries, scores) {
+    /** Leaderboard. opts: {cap, nineLoop} from M.opts. 9-of-18 players are listed apart and never ranked. */
+    board: function (ev, loop, entries, scores, opts) {
+      opts = opts || { cap: ev && ev.cap != null && ev.cap !== '' ? +ev.cap : null };
       var byId = {}; scores.forEach(function (s) { byId[s._id] = s; });
       var rows = entries.filter(function (e) { return e.answer === 'in'; }).map(function (e) {
-        var s = byId[e._id]; return { id: e._id, name: e.name, hcp: e.hcp, guest: !!e.guest, flightId: e.flightId, totals: C.playerTotals(e, loop, s ? s.h : null) };
+        var s = byId[e._id], t = C.playerTotals(e, loop, s ? s.h : null, opts);
+        return { id: e._id, name: e.name, hcp: e.hcp, guest: !!e.guest, nine: t.nine, flightId: e.flightId, by: s ? s.by || {} : {}, totals: t };
       });
       var started = rows.filter(function (r) { return r.totals.thru > 0; });
       var waiting = rows.filter(function (r) { return r.totals.thru === 0; });
-      var ranked = C.rank(started, ev.format);
-      return { ranked: ranked, waiting: waiting, all: rows };
+      var ranked = C.rank(started.filter(function (r) { return !r.nine; }), ev.format);
+      var nines = C.rank(started.filter(function (r) { return r.nine; }), ev.format).map(function (r) { r.pos = null; return r; });
+      return { ranked: ranked, nines: nines, waiting: waiting, all: rows };
     },
-    allComplete: function (board) { return board.all.length > 0 && board.all.every(function (r) { return r.totals.complete; }); },
+    /** The round can conclude when every player has all holes in, or their flight pressed Finish round. */
+    allComplete: function (board, flights) {
+      var fin = {}; (flights || []).forEach(function (f) { if (f.finishedAt) fin[f._id] = true; });
+      return board.all.length > 0 && board.all.every(function (r) { return r.totals.complete || fin[r.flightId]; });
+    },
+    finishFlight: function (gid, eid, fid, user) { return D.update(E(gid, eid) + '/flights/' + fid, { finishedAt: D.now(), finishedBy: user.uid }); },
     /** Prize ranking: guests excluded. */
     prizeRanking: function (board) {
       var pos = 0; return board.ranked.filter(function (r) { return !r.guest; }).map(function (r) { pos++; return Object.assign({}, r, { prizePos: pos }); });
@@ -201,21 +249,37 @@
   M.season = function (gid, course, events) {
     var done = events.filter(function (e) { return e.status === 'done'; });
     return Promise.all(done.map(function (ev) {
-      return Promise.all([D.list(E(gid, ev._id) + '/entries'), D.list(E(gid, ev._id) + '/scores'), D.list(E(gid, ev._id) + '/pins')])
-        .then(function (r) { return { ev: ev, entries: r[0], scores: r[1], pins: r[2] }; });
+      return Promise.all([D.list(E(gid, ev._id) + '/entries'), D.list(E(gid, ev._id) + '/scores'), D.list(E(gid, ev._id) + '/pins'),
+        ev.courseId ? loadCourse(ev.courseId) : Promise.resolve(course)])
+        .then(function (r) { return { ev: ev, entries: r[0], scores: r[1], pins: r[2], course: r[3] }; });
     })).then(function (all) {
       var stats = {};
       all.forEach(function (x) {
-        var b = M.board(x.ev, loopOf(course, x.ev.holes || 9), x.entries, x.scores);
+        var lp = loopOf(x.course, x.ev), b = M.board(x.ev, lp, x.entries, x.scores, M.opts(x.ev, x.course, lp));
+        function row(id, name) { return stats[id] || (stats[id] = { id: id, name: name, played: 0, pts: 0, net: 0, birdies: 0, pins: 0, best: 99, wins: 0, seconds: 0, hist: [] }); }
+        var pinsBy = {}; x.pins.forEach(function (p) { pinsBy[p.entryId] = (pinsBy[p.entryId] || 0) + 1; });
         M.prizeRanking(b).forEach(function (r) {
-          var s = stats[r.id] || (stats[r.id] = { id: r.id, name: r.name, played: 0, pts: 0, net: 0, birdies: 0, pins: 0, best: 99, wins: 0 });
+          var s = row(r.id, r.name);
           s.played++; s.pts += r.totals.points; s.net += r.totals.netToPar; s.birdies += r.totals.birdies.length;
-          s.best = Math.min(s.best, r.prizePos); if (r.prizePos === 1) s.wins++;
+          s.best = Math.min(s.best, r.prizePos); if (r.prizePos === 1) s.wins++; if (r.prizePos === 2) s.seconds++;
+          s.hist.push({ eid: x.ev._id, name: x.ev.name, date: x.ev.date || '', pts: r.totals.points, net: r.totals.netToPar, pos: r.prizePos, birdies: r.totals.birdies.length, pins: pinsBy[r.id] || 0, nine: null });
         });
-        x.pins.forEach(function (p) { if (stats[p.entryId]) stats[p.entryId].pins++; });
+        // 9-of-18 rounds count for birdies and pin wins only (Robbie, 14 Dec 2026)
+        b.nines.forEach(function (r) {
+          if (r.guest) return;
+          var s = row(r.id, r.name);
+          s.birdies += r.totals.birdies.length;
+          s.hist.push({ eid: x.ev._id, name: x.ev.name, date: x.ev.date || '', pts: r.totals.points, net: r.totals.netToPar, pos: null, birdies: r.totals.birdies.length, pins: pinsBy[r.id] || 0, nine: r.nine });
+        });
+        x.pins.forEach(function (p) {
+          var e = x.entries.filter(function (y) { return y._id === p.entryId; })[0];
+          if (!e || e.guest) return;
+          row(p.entryId, p.name).pins++;
+        });
       });
+      Object.keys(stats).forEach(function (k) { stats[k].hist.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }); });
       return { events: done.length, rows: Object.keys(stats).map(function (k) { return stats[k]; })
-        .sort(function (a, b) { return b.pts / b.played - a.pts / a.played || a.name.localeCompare(b.name); }) };
+        .sort(function (a, b) { return (b.played ? b.pts / b.played : -1) - (a.played ? a.pts / a.played : -1) || a.name.localeCompare(b.name); }) };
     });
   };
   window.PMModel = M;

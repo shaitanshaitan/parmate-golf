@@ -1,161 +1,207 @@
-/* End-to-end click-through in local demo mode (?local=1).
+/* End-to-end click-through in local demo mode (?local=1), version 1.1 flow.
  * Run: serve manager/ on :8765, then  node manager/tests/e2e.test.js [shotsDir]
- * Needs playwright on NODE_PATH. */
+ * Needs playwright (pre-installed in the sandbox, or on NODE_PATH). */
 const { chromium } = require('playwright');
+const zlib = require('zlib');
 const BASE = process.env.PM_URL || 'http://localhost:8765/';
 const SHOTS = process.argv[2] || null;
 const PAGES = [];
 let step = 0;
 function ok(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  ✓ ' + m); }
 async function shot(p, n) { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${String(++step).padStart(2, '0')}-${n}.png`, fullPage: true }); }
+const text = p => p.evaluate(() => document.body.innerText);
+
+/** A tiny real PNG (40x30, green) for the logo upload. */
+function png() {
+  const w = 40, h = 30, raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) { raw[y * (w * 3 + 1)] = 0; for (let x = 0; x < w; x++) { const o = y * (w * 3 + 1) + 1 + x * 3; raw[o] = 26; raw[o + 1] = 107; raw[o + 2] = 60; } }
+  const crc = b => { let c, t = []; for (let n = 0; n < 256; n++) { c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } c = 0xffffffff; for (const x of b) c = t[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const l = Buffer.alloc(4); l.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
 
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext();
   await ctx.route(/gstatic\.com|googleapis\.com/, r => r.abort());
   const errors = [];
-  const open = async (url, vp) => { const p = await ctx.newPage(); if (vp) await p.setViewportSize(vp); PAGES.push(p); p.on('pageerror', e => errors.push(e.message)); await p.goto(BASE + url); return p; };
+  const open = async (url, vp) => { const p = await ctx.newPage(); PAGES.push(p); if (vp) await p.setViewportSize(vp); p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => d.accept(d.type() === 'prompt' ? 'Monthly 18 holes test' : undefined)); await p.goto(BASE + url); return p; };
   const LAP = { width: 1280, height: 860 }, PHONE = { width: 390, height: 844 };
 
-  console.log('Admin: sign in and load demo group');
+  console.log('Admin: sign in, demo group, step 1 setup');
   const A = await open('?local=1', LAP);
-  await A.evaluate(() => { Object.keys(localStorage).filter(k => k.indexOf('pmdb:') === 0 || k === 'pm_local_db').forEach(k => localStorage.removeItem(k)); localStorage.removeItem('pm_gid'); localStorage.removeItem('pm_pending_scores'); localStorage.removeItem('pm_play_gid'); });
+  await A.evaluate(() => { Object.keys(localStorage).filter(k => k.indexOf('pmdb:') === 0 || /^pm_/.test(k)).forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); });
   await A.reload();
-  await shot(A, 'admin-signin');
   await A.fill('#lname', 'Robbie B.'); await A.click('#lgo');
-  await A.waitForSelector('#demoGo'); await shot(A, 'admin-create');
-  await A.click('#demoGo');
+  await A.waitForSelector('#demoGo'); await A.click('#demoGo');
   await A.waitForSelector('#newCode');
   const code = (await A.textContent('.m-head .card div div:nth-child(2)')).trim();
   ok(/^[A-Z2-9]{5}$/.test(code), 'group code ' + code);
-  await A.waitForFunction(() => document.body.innerText.includes('Date poll open'));
-  await shot(A, 'admin-home');
+  await A.waitForFunction(() => document.body.innerText.includes('Draft · step 1'));
+  ok(true, 'demo event starts as a draft at step 1');
+  await A.click('a[href="#event"]'); await A.waitForSelector('#evCourse');
+  ok(await A.$$eval('#evCourse option', o => o.length) >= 15, 'course chooser lists the Parmate course database');
+  ok(await A.$eval('#evCap', i => i.value) === '36' && await A.$eval('#evCapOn', i => i.checked), 'handicap cap 36 comes from the group default');
+  await A.selectOption('#evLoop', '18-holes');
+  await A.waitForFunction(() => [...document.querySelectorAll('#ctp .chip.on')].map(b => b.textContent).join() === '1,9,10,18');
+  ok(true, '18 holes: closest to the pin defaults to 1, 9, 10 and 18');
+  await A.fill('#evName', 'June tournament');
+  await A.click('#evTpl'); await A.waitForFunction(() => document.body.innerText.includes('Template saved'));
+  await A.click('#evSave'); await A.waitForFunction(() => document.querySelector('h1').textContent === 'June tournament');
+  ok(true, 'draft saved, template saved');
+  await shot(A, 'admin-step1-setup');
 
-  console.log('Admin: pick date, open registration');
-  await A.click('a[href="#event"]'); await A.waitForSelector('[data-pick]');
-  await shot(A, 'admin-event-poll');
-  await A.click('[data-pick]');
-  await A.waitForFunction(() => document.body.innerText.includes('chosen'));
-  await A.fill('#evClose', 'the day before, 20:00');
-  await A.click('#evOpen'); await A.waitForSelector('#lock');
-  ok(true, 'registration opened');
-
-  console.log('Player Robbie (organizer as player): register');
-  const P1 = await open('play/?local=1', PHONE);
-  await P1.fill('#ln', 'Robbie B.'); await P1.click('#lgo');
-  await P1.waitForSelector('[data-open]'); await shot(P1, 'player-tournaments');
-  ok(await P1.$('#jc') !== null, 'player link lands on Tournaments (groups + join)');
-  await P1.click('[data-open]');
-  await P1.waitForSelector('#in'); await shot(P1, 'player-register');
-  await P1.click('#in'); await P1.waitForFunction(() => document.body.innerText.toLowerCase().includes('✓ i\'m in'));
-  ok(true, 'Robbie is in');
-
-  console.log('Player Sanne: join with code, admin approves');
-  const P2 = await open('play/?local=1', PHONE);
-  await P2.fill('#ln', 'Sanne P.'); await P2.click('#lgo');
-  await P2.waitForSelector('#jc');
-  await P2.fill('#jc', 'ZZZZZ'); await P2.fill('#jh', '22,3'); await P2.selectOption('#jg', 'F'); await P2.click('#jgo');
-  await P2.waitForFunction(() => document.body.innerText.includes('Code not found'));
-  ok(true, 'wrong code rejected');
-  await P2.fill('#jc', code.toLowerCase()); await P2.click('#jgo');
-  await P2.waitForFunction(() => document.body.innerText.includes('Request sent')); await shot(P2, 'player-pending');
-  await A.click('a[href="#home"]'); await A.waitForSelector('[data-approve]'); await shot(A, 'admin-join-request');
-  await A.click('[data-approve]');
-  await P2.waitForSelector('#in', { timeout: 8000 });
-  ok(true, 'Sanne approved and sees registration');
-  await P2.click('#in');
-
-  console.log('Admin: demo answers, players, guest, flights');
-  await A.click('a[href="#players"]'); await A.waitForSelector('#demoAns'); await A.click('#demoAns');
-  await A.waitForFunction(() => document.querySelectorAll('[data-hcp]').length >= 15);
-  await A.fill('#gN', 'Guest Tom'); await A.fill('#gH', '18'); await A.click('#gGo');
-  await A.waitForFunction(() => document.body.innerText.includes('GUEST'));
-  const ins = await A.$$eval('[data-hcp]', l => l.length);
-  ok(ins === 16, 'players in: ' + ins + ' (13 demo + Robbie + Sanne + guest)');
-  const sanneTee = await A.$eval('[data-tee]', () => { const r = [...document.querySelectorAll('tr')].find(t => t.innerText.includes('Sanne')); return r.querySelector('[data-tee]').value + '|' + r.cells[5].innerText; });
-  ok(sanneTee === 'Forward|12', 'Sanne on red (Forward), playing HCP 12 on 9 holes (got ' + sanneTee + ')');
-  await shot(A, 'admin-players');
-  await A.click('#lock');
-  await A.click('a[href="#flights"]'); await A.waitForSelector('#fDraw'); await A.click('#fDraw');
-  await A.waitForSelector('.flight'); await shot(A, 'admin-flights');
-  const flights = await A.$$eval('.flight', l => l.map(f => f.querySelectorAll('li').length));
-  ok(flights.join() === '4,4,4,4', 'flights ' + flights.join());
-  const sizes = () => A.$$eval('.flight', l => l.map(f => f.querySelectorAll('li.dragitem').length).join());
-  // drag the first name of flight 1 onto flight 2 with the mouse
-  const src = await A.$('.flight:nth-child(1) li.dragitem'), dst = await A.$('.flight:nth-child(2) ul');
-  const sb = await src.boundingBox(), db = await dst.boundingBox();
-  const draggedName = await src.$eval('span[style*="flex:1"]', n => n.textContent);
-  await A.mouse.move(sb.x + 40, sb.y + sb.height / 2); await A.mouse.down();
-  await A.mouse.move(sb.x + 80, sb.y + 30, { steps: 4 }); await A.mouse.move(db.x + 60, db.y + db.height / 2, { steps: 10 });
-  ok(await A.$('.flight.drop') !== null, 'target flight lights up while dragging');
-  await shot(A, 'admin-flights-dragging');
-  await A.mouse.up();
-  await A.waitForFunction(() => [...document.querySelectorAll('.flight')].map(f => f.querySelectorAll('li.dragitem').length).join() === '3,5,4,4');
-  ok((await A.$eval('.flight:nth-child(2)', f => f.innerText)).includes(draggedName), 'drag and drop moved ' + draggedName + ' to flight 2 (' + await sizes() + ')');
-  // a full flight (5) refuses a sixth player via Move
-  await A.locator('.flight:nth-child(3) [data-moveopen]').first().click(); await A.waitForSelector('.movemenu');
-  ok(await A.$eval('.movemenu [data-moveto="f2"]', b => b.disabled), 'full flight cannot be chosen in Move');
-  await A.locator('.flight:nth-child(3) [data-moveopen]').first().click();
-  await A.waitForFunction(() => !document.querySelector('.movemenu'));
-  // move the dragged player back with the Move button (phone and keyboard backup)
-  await A.locator(`.flight:nth-child(2) li.dragitem:has-text("${draggedName}") [data-moveopen]`).click();
-  await A.waitForSelector('.movemenu'); await shot(A, 'admin-flights-move-menu');
-  await A.click('.movemenu [data-moveto="f1"]');
-  await A.waitForFunction(() => [...document.querySelectorAll('.flight')].map(f => f.querySelectorAll('li.dragitem').length).join() === '4,4,4,4');
-  ok(true, 'Move button moved ' + draggedName + ' back to flight 1');
-  await A.click('#fPub'); await A.waitForSelector('#simAll');
-  ok(true, 'flights published, round live');
-
-  console.log('Players: keep score');
-  async function playFlight(P, name) {
-    await P.waitForSelector('#claim'); await shot(P, name + '-flight');
-    await P.click('#claim'); await P.waitForSelector('[data-cell]');
-    const nPlayers = await P.$$eval('thead th', l => l.length - 2);
-    for (let h = 1; h <= 9; h++) {
-      for (let i = 0; i < nPlayers; i++) {
-        await P.waitForSelector('.keypad');
-        const par = [3, 4, 5, 3, 5, 4, 3, 4, 3][h - 1];
-        const v = (h === 2 && i === 0) ? par - 1 : par + ((h + i) % 3 === 0 ? 1 : 0);
-        await P.click(`.keypad button[data-k="${v}"]`);
-      }
-      if (h === 1 || h === 9) { await P.waitForSelector('#pinWho'); if (h === 1) { await P.selectOption('#pinWho', { index: 1 }); await P.fill('#pinM', name === 'robbie' ? '3,2' : '2.1'); await P.click('#pinGo'); } else await P.click('#pinSkip'); }
-      if (h === 1) { await P.waitForTimeout(150); await shot(P, name + '-scorecard'); }
-    }
-    await P.waitForFunction(() => document.body.innerText.includes('Flight finished'));
-    await shot(P, name + '-done');
+  console.log('Admin: step 2 dates and invitation');
+  await A.click('#evNext'); await A.waitForSelector('.cal');
+  for (let i = 0; i < 2; i++) {
+    const m0 = await A.evaluate(() => window.PMAdminState.calMonth);
+    await A.click('[data-cal="1"]');
+    await A.waitForFunction(m => window.PMAdminState.calMonth !== m && document.querySelector('.cal button[data-day^="' + window.PMAdminState.calMonth + '"]'), m0);
   }
-  // open the scorecard via the group page
-  await P1.goto(BASE + 'play/?local=1#group'); await playFlight(P1, 'robbie');
-  ok(true, 'Robbie scored his flight');
-  const sameFlight = await A.evaluate(() => { const S = window.PMAdminState; const f = e => (S.entries.find(x => x.name === e) || {}).flightId; return f('Robbie B.') === f('Sanne P.'); });
-  if (!sameFlight) { await P2.goto(BASE + 'play/?local=1#group'); await playFlight(P2, 'sanne'); ok(true, 'Sanne scored her flight'); }
-  else ok(true, 'Sanne is in Robbie\'s flight');
+  const days = await A.$$eval('.cal button[data-day]:not([disabled])', b => b.map(x => x.dataset.day));
+  for (const d of [days[5], days[6], days[12]]) { await A.click(`[data-day="${d}"]`); await A.waitForSelector(`[data-undate="${d}"]`); }
+  ok(await A.$$eval('.dchip', c => c.length) === 3, 'three dates proposed with the calendar');
+  await A.fill('#evAnswer', 'Fri 4 Jun, 20:00'); await A.press('#evAnswer', 'Tab');
+  await A.click('#evSend'); await A.waitForFunction(() => document.body.innerText.includes('Send invitation again'));
+  ok(true, 'invitation sent (date poll open)');
+  const link = (await A.$eval('#evMsg', t => t.parentNode.querySelector('.small.muted').textContent)).replace('The link is added at the end: ', '').trim();
+  ok(/play\/\?local=1#ev\/[^/]+\/[^/]+$/.test(link), 'invitation link points at the event: ' + link.replace(BASE, ''));
+  await shot(A, 'admin-step2-dates');
 
-  console.log('Admin: live board, finish demo flights, auto conclude');
-  await A.click('a[href="#live"]'); await A.waitForSelector('#sim3'); await A.click('#sim3');
-  await A.waitForTimeout(300); await shot(A, 'admin-live');
-  await A.click('#simAll');
+  console.log('Player Robbie opens the invitation link');
+  const P1 = await open(link.replace(/^.*?play\//, 'play/'), PHONE);
+  await P1.waitForFunction(() => document.body.innerText.includes('land on the date poll'));
+  await P1.fill('#ln', 'Robbie B.'); await P1.click('#lgo');
+  await P1.waitForSelector('[data-date]'); await shot(P1, 'player-poll-from-link');
+  ok(true, 'link lands on the date poll after sign-in');
+  await P1.click('[data-date]'); await P1.waitForFunction(() => document.body.innerText.includes('✓ I can'));
+
+  console.log('Player Sanne: link for a group she has not joined, then join with code');
+  const P2 = await open(link.replace(/^.*?play\//, 'play/'), PHONE);
+  await P2.fill('#ln', 'Sanne P.'); await P2.click('#lgo');
+  await P2.waitForFunction(() => document.body.innerText.includes('have not joined yet'));
+  ok(true, 'non-member gets a join hint instead of the event');
+  await P2.fill('#jc', code.toLowerCase()); await P2.fill('#jh', '22,3'); await P2.selectOption('#jg', 'F'); await P2.click('#jgo');
+  await P2.waitForFunction(() => document.body.innerText.includes('Request sent'));
+  await A.click('a[href="#home"]'); await A.waitForSelector('[data-approve]'); await A.click('[data-approve]');
+  await P2.waitForSelector('[data-date]', { timeout: 8000 });
+  await P2.click('[data-date]');
+  ok(true, 'Sanne approved and answers the poll');
+
+  console.log('Admin: availability, pick a date, step 3');
+  await A.click('a[href="#event"]'); await A.waitForSelector('#demoPoll'); await A.click('#demoPoll');
+  await A.waitForFunction(() => /1[0-9] of 17 answered/.test(document.body.innerText));
+  await A.click('[data-pick]'); await A.waitForFunction(() => document.body.innerText.includes('Picked date'));
+  ok(true, 'date picked from the poll: ' + (await A.textContent('.ok b')));
+  await shot(A, 'admin-step2-picked');
+  await A.click('a[href="#event/open"]'); await A.waitForSelector('#evOpen');
+  await A.fill('#evClose', 'Thu 10 Jun, 20:00'); await shot(A, 'admin-step3-open');
+  await A.click('#evOpen'); await A.waitForSelector('#lock');
+  ok(true, 'registration open');
+
+  console.log('Players register, admin sets 9 holes and checks the cap');
+  await P1.waitForSelector('#in'); await P1.click('#in');
+  await P2.waitForSelector('#in'); await P2.click('#in');
+  await A.waitForSelector('#demoAns'); await A.click('#demoAns');
+  await A.waitForFunction(() => document.querySelectorAll('[data-hcp]').length >= 15);
+  const sanneRow = () => A.$eval('[data-nine]', () => [...document.querySelectorAll('tr')].find(t => t.innerText.includes('Sanne')).querySelector('[data-nine]').dataset.nine);
+  const sid = await sanneRow();
+  await A.selectOption(`[data-nine="${sid}"]`, 'back');
+  await A.waitForFunction(() => (window.PMAdminState.entries.find(e => e.name === 'Sanne P.') || {}).nine === 'back' && /Back 9, joins at hole 10/.test(document.body.innerText));
+  const sanne = await A.evaluate(() => { const r = [...document.querySelectorAll('tr')].find(t => t.innerText.includes('Sanne')); return r.cells[6].innerText; });
+  ok(sanne.trim() === '12', 'Sanne on the back 9: 9-hole playing handicap 12 (got ' + sanne + ')');
+  const anna = await A.evaluate(() => { const r = [...document.querySelectorAll('tr')].find(t => t.innerText.includes('Anna S.')); return r ? r.innerText : ''; });
+  ok(/plays off 36 \(cap\)/.test(anna) && /\b39\b/.test(anna), 'Anna 48.5 is capped at 36 and plays off 39 on 18 holes');
+  await shot(A, 'admin-players-18');
+  await A.click('#lock');
+  await A.click('a[href="#flights"]'); await A.waitForSelector('#fDraw'); await A.click('#fDraw'); await A.waitForSelector('.flight');
+  // make sure Robbie and Sanne share a flight, so the scorecard shows the back-9 column
+  const fl = await A.evaluate(() => { const S = window.PMAdminState, f = n => (S.entries.find(x => x.name === n) || {}).flightId; return [f('Robbie B.'), f('Sanne P.')]; });
+  if (fl[0] !== fl[1]) {
+    const full = await A.evaluate(fid => window.PMAdminState.flights.find(f => f._id === fid).entryIds.length, fl[0]);
+    if (full >= 5) await A.evaluate(() => {});
+    await A.locator('li.dragitem', { hasText: 'Sanne P.' }).locator('[data-moveopen]').click();
+    await A.click(`.movemenu [data-moveto="${fl[0]}"]`);
+    await A.waitForFunction(fid => window.PMAdminState.entries.find(x => x.name === 'Sanne P.').flightId === fid, fl[0]);
+  }
+  ok(true, 'Robbie and Sanne in the same flight');
+  await A.click('#fPub'); await A.waitForSelector('#simReal');
+  ok(true, 'flights published');
+
+  console.log('Robbie keeps score for 18 holes, Sanne only the back 9');
+  await P1.goto(BASE + 'play/?local=1#group'); await P1.waitForSelector('#claim'); await P1.click('#claim');
+  await P1.waitForSelector('.keypad');
+  ok(await P1.$('td.notplay') !== null, 'scorecard greys out the front 9 for Sanne');
+  await shot(P1, 'player-scorecard-18');
+  const pars = [3, 4, 5, 3, 5, 4, 3, 4, 3, 3, 4, 5, 3, 5, 4, 3, 4, 3];
+  let n = 0, sanneTaps = 0;
+  while (n++ < 200) {
+    const kind = await P1.evaluate(() => document.querySelector('.keypad') ? 'score' : document.querySelector('#pinWho') ? 'pin' : 'none');
+    if (kind === 'none') break;
+    if (kind === 'pin') { if (await P1.$eval('.sheet h2', h => h.textContent.includes('hole 10'))) { await P1.selectOption('#pinWho', { label: 'Sanne P.' }); await P1.fill('#pinM', '3,0'); await P1.click('#pinGo'); } else await P1.click('#pinSkip'); await P1.waitForTimeout(40); continue; }
+    const info = await P1.$eval('.sheet', s => s.innerText);
+    const hole = +/Hole (\d+)/.exec(info)[1];
+    if (/Sanne/.test(info)) sanneTaps++;
+    const v = hole === 13 && /Sanne/.test(info) ? pars[hole - 1] - 1 : pars[hole - 1] + (hole % 3 === 0 ? 1 : 0);
+    await P1.click(`.keypad button[data-k="${v}"]`); await P1.waitForTimeout(25);
+  }
+  ok(sanneTaps === 9, 'keypad asked for Sanne on 9 holes only (' + sanneTaps + ')');
+  await P1.click('#finish'); await P1.waitForFunction(() => document.body.innerText.includes('You have finished the round'));
+  await shot(P1, 'player-finish-ready');
+  await P1.click('#finYes'); await P1.waitForFunction(() => document.body.innerText.includes('Flight finished'));
+  ok(true, 'flight finished with the Finish round check');
+  await shot(P1, 'player-flight-finished');
+
+  console.log('Admin: finish the other flights, results and season');
+  await A.click('a[href="#live"]'); await A.waitForSelector('#simReal'); await A.click('#simReal');
   await A.waitForFunction(() => window.PMAdminState.ev && window.PMAdminState.ev.status === 'done', null, { timeout: 8000 });
   ok(true, 'round concluded automatically');
-  await A.click('a[href="#results"]'); await A.waitForSelector('#reopen'); await shot(A, 'admin-results');
-  const winner = await A.textContent('.card div:nth-child(2)');
-  ok(winner && !/Guest/.test(winner), 'winner is not a guest: ' + winner.trim());
-  await A.click('a[href="#season"]'); await A.waitForFunction(() => document.body.innerText.includes('Avg points') || document.body.innerText.includes('Best finish'));
+  await A.click('a[href="#results"]'); await A.waitForSelector('#share');
+  const res = await text(A);
+  ok(/9 holes \(not ranked\)/.test(res) && /Sanne P\./.test(res.split('9 holes (not ranked)')[1] || ''), 'results list Sanne under 9 holes (not ranked)');
+  const winner = await A.textContent('.grid .card div:nth-child(2)');
+  ok(winner && !/Guest|Sanne/.test(winner), 'winner is a ranked 18-hole player: ' + winner.trim());
+  ok(/Hole 10 · Sanne P\./.test(res), 'Sanne can win closest to the pin on hole 10');
+  ok(/Edited/.test(res), 'results show the Edited column');
+  await shot(A, 'admin-results-18');
+  await A.click('a[href="#season"]'); await A.waitForFunction(() => document.body.innerText.includes('Avg points') && !document.body.innerText.includes('Loading'));
+  const seasonTxt = await text(A);
+  ok(/Sanne P\.\s+0\s+-/.test(seasonTxt), 'season: Sanne counted for birdies and pins only (played 0)');
   await shot(A, 'admin-season');
 
-  console.log('Player: results, leaderboard, notifications, season');
-  await P1.goto(BASE + 'play/?local=1#group'); await P1.waitForSelector('.podium'); await shot(P1, 'player-results');
-  await P1.click('a[href="#board"]'); await P1.waitForSelector('.lb-row'); await shot(P1, 'player-board');
-  await P1.click('a[href="#feed"]'); await P1.waitForSelector('.feed-item'); await shot(P1, 'player-feed');
-  const feed = await P1.textContent('main');
-  ok(/birdied/.test(feed) && /hole 1/.test(feed), 'feed shows birdie and pin');
-  await P1.goto(BASE + 'play/?local=1#season'); await P1.waitForSelector('.lb-row'); await shot(P1, 'player-season');
+  console.log('Player: leaderboard, season, profile');
+  await P1.goto(BASE + 'play/?local=1#board'); await P1.waitForSelector('.lb-row');
+  ok((await text(P1)).includes('9 holes (not ranked)'), 'player leaderboard separates 9-hole players');
+  await P1.goto(BASE + 'play/?local=1#season'); await P1.waitForSelector('a[href="#profile"]'); await P1.click('a[href="#profile"]');
+  await P1.waitForSelector('.bars'); await shot(P1, 'player-profile');
+  ok((await text(P1)).includes('RECENT RESULTS'), 'player profile with chart and recent results');
+
+  console.log('Admin: settings profile, logo, members');
+  await A.click('a[href="#settings"]'); await A.waitForSelector('#gpName');
+  await A.setInputFiles('#gpLogo', { name: 'logo.png', mimeType: 'image/png', buffer: png() });
+  await A.waitForSelector('.logo-slot img'); ok(true, 'logo uploaded and cropped to a square');
+  await A.fill('#gpAbout', 'Monthly individual tournament. Updated by the test.'); await A.click('#gpSave');
+  await A.waitForFunction(() => window.PMAdminState.group.about === 'Monthly individual tournament. Updated by the test.');
+  ok(true, 'group profile saved');
+  await shot(A, 'admin-settings');
+  await A.click('a[href="#home"]'); await A.waitForSelector('a[href="#members"]'); await A.click('a[href="#members"]');
+  await A.waitForSelector('#mbSearch'); await A.fill('#mbSearch', 'anna s');
+  await A.waitForFunction(() => document.querySelectorAll('[data-remove]').length === 1);
+  ok(true, 'All members page with search');
+  await A.click('[data-remove]'); await A.waitForFunction(() => window.PMAdminState.members.find(m => m.name === 'Anna S.').status === 'removed');
+  ok(true, 'member removed after confirmation');
+  await A.fill('#mbSearch', '');
+
+  console.log('Admin: next event starts from the template');
+  await A.click('a[href="#event"]'); await A.waitForSelector('#neFrom');
+  await A.selectOption('#neFrom', { label: 'Monthly 18 holes test' }); await A.click('#neGo');
+  await A.waitForSelector('#evLoop');
+  ok(await A.$eval('#evLoop', s => s.value) === '18-holes', 'new draft filled in from the template (18 holes)');
 
   console.log('Phone width admin');
-  await A.setViewportSize(PHONE); await A.click('a[href="#home"]'); await shot(A, 'admin-phone-home');
-  const overflow = await A.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-  ok(!overflow, 'no horizontal page scroll on phone');
-
+  await A.setViewportSize(PHONE); await A.click('a[href="#home"]'); await A.waitForSelector('#newCode');
+  ok(!(await A.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'no horizontal page scroll on phone');
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await browser.close();
   console.log('\nAll end-to-end checks passed');

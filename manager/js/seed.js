@@ -12,33 +12,33 @@
     ['Joost N.', 14.7, 'M'], ['Kim L.', 24.0, 'F'], ['Femke O.', 36.1, 'F'], ['Wim de G.', 12.2, 'M'], ['Ruud K.', 15.2, 'M']
   ];
 
-  function nextWeekendDates(n) {
-    var out = [], d = new Date(); d.setDate(d.getDate() + 7);
-    while (out.length < n) { if (d.getDay() === 0 || d.getDay() === 6) out.push(d.toISOString().slice(0, 10)); d.setDate(d.getDate() + 1); }
-    return out;
-  }
-
   var S = {
+    /** The Internationals with 15 demo members, the signed-in user as owner and player, and next month's event as a draft (step 1). */
     createDemo: function (user, me) {
       var gid;
-      return M.createGroup(user, { name: 'The Internationals', about: 'Monthly individual tournament at Golf Amsteldijk. Trophy for the winner.', defaultFormat: 'stableford' })
+      return M.createGroup(user, { name: 'The Internationals', about: 'Monthly individual tournament at Golf Amsteldijk. 9 holes in winter, 18 in summer. Trophy for the winner.',
+        defaultFormat: 'stableford', courseId: 'golf-amsteldijk', capDefault: 36 })
         .then(function (id) { gid = id;
           var ops = DEMO.map(function (d) { return M.addMember(gid, { name: d[0], hcp: d[1], gender: d[2] }); });
           ops.push(M.addMember(gid, { id: user.uid, uid: user.uid, name: me.name || user.displayName || 'Me', hcp: me.hcp || 14.5, gender: me.gender || 'M' }));
           return Promise.all(ops);
         })
         .then(function () {
-          var dates = nextWeekendDates(4);
-          return M.createEvent(gid, { name: 'January tournament', pollDates: dates, pollClosesAt: '', holes: 9, format: 'stableford' })
-            .then(function (eid) {
-              var ops = DEMO.slice(0, 12).map(function (d, i) {
-                var pick = dates.filter(function (_, k) { return (i + k) % 3 !== 0; });
-                return M.setAvailability(gid, eid, 'demo-' + D.slug(d[0]), d[0], pick);
-              });
-              return Promise.all(ops);
-            });
+          var m = new Date(); m.setMonth(m.getMonth() + 1);
+          return M.createEvent(gid, { name: m.toLocaleDateString('en-GB', { month: 'long' }) + ' tournament', courseId: 'golf-amsteldijk', courseName: 'Golf Amsteldijk',
+            loopName: '9-holes', holes: 9, format: 'stableford', cap: 36 });
         })
         .then(function () { return gid; });
+    },
+
+    /** Demo members mark dates in the poll (some dates each, a few don't answer). */
+    demoPoll: function (gid, ev, members) {
+      var dates = ev.pollDates || [];
+      var demo = members.filter(function (m) { return m.demo && m.status === 'approved'; });
+      return Promise.all(demo.slice(0, Math.max(0, demo.length - 3)).map(function (m, i) {
+        var pick = dates.filter(function (_, k) { return (i + k) % 3 !== 0; });
+        return M.setAvailability(gid, ev._id, m._id, m.name, pick.length ? pick : dates.slice(0, 1));
+      }));
     },
 
     /** Demo members answer "I'm in" (all but two). */

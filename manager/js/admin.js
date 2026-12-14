@@ -1,10 +1,11 @@
-/* Parmate Scramble Manager · admin manager (screens A0-A8) */
+/* Parmate Scramble Manager · admin manager (screens A0-A8, version 1.1) */
 (function () {
   'use strict';
   var D = window.PMDB, M = window.PMModel, C = window.PMCore, U = window.PMUI, SEED = window.PMSeed;
   var esc = U.esc, $ = function (s) { return document.querySelector(s); };
-  var S = { user: null, groups: [], gid: null, group: null, members: [], events: [], ev: null, entries: [], avail: [], flights: [],
-    scores: [], pins: [], feed: [], course: null, loop: null, fmt: null, unsubG: [], unsubE: [], route: 'home', draft: null };
+  var S = { user: null, groups: [], gid: null, group: null, members: [], events: [], templates: [], ev: null, entries: [], avail: [], flights: [],
+    scores: [], pins: [], feed: [], course: null, evCourse: null, courseList: [], fmt: null, unsubG: [], unsubE: [], route: 'home',
+    calMonth: null, fillOpen: false, memberSearch: '' };
 
   /* ───────── data wiring ───────── */
   function clear(list) { list.forEach(function (u) { try { u(); } catch (e) {} }); list.length = 0; }
@@ -18,52 +19,64 @@
   }
   function openGroup(gid) {
     clear(S.unsubG); clear(S.unsubE); S.gid = gid; S.ev = null; localStorage.setItem('pm_gid', gid);
-    S.unsubG.push(D.watchDoc(M.G(gid), function (g) { S.group = g; if (g) M.loadCourse(g.courseId).then(function (c) { S.course = c; render(); }); render(); }));
+    S.unsubG.push(D.watchDoc(M.G(gid), function (g) { S.group = g; if (g) M.loadCourse(g.courseId).then(function (c) { S.course = c; loadEvCourse(); render(); }); render(); }));
     S.unsubG.push(D.watchCol(M.G(gid) + '/members', function (l) { S.members = l.sort(byName); render(); }));
+    S.unsubG.push(D.watchCol(M.G(gid) + '/templates', function (l) { S.templates = l.sort(byName); render(); }));
     S.unsubG.push(D.watchCol(M.G(gid) + '/events', function (l) {
       S.events = l.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
       var cur = S.events.filter(function (e) { return e.status !== 'done'; })[0] || S.events[0] || null;
       if (!cur) { S.ev = null; clear(S.unsubE); render(); return; }
       if (!S.ev || S.ev._id !== cur._id) watchEvent(cur._id);
-      S.ev = cur; render();
+      S.ev = cur; loadEvCourse(); render();
     }));
     if (S.route === 'create' || S.route === 'signin') go('home'); else render();
+  }
+  function loadEvCourse() {
+    var id = (S.ev && S.ev.courseId) || (S.group && S.group.courseId);
+    if (!id) return;
+    if (S.evCourse && S.evCourse.courseId === id) return;
+    M.loadCourse(id).then(function (c) { S.evCourse = c; render(); });
   }
   function watchEvent(eid) {
     clear(S.unsubE); S.entries = []; S.avail = []; S.flights = []; S.scores = []; S.pins = []; S.feed = [];
     var base = M.E(S.gid, eid);
     S.unsubE.push(D.watchCol(base + '/entries', function (l) { S.entries = l.sort(byName); render(); }));
     S.unsubE.push(D.watchCol(base + '/availability', function (l) { S.avail = l; render(); }));
-    S.unsubE.push(D.watchCol(base + '/flights', function (l) { S.flights = l.sort(function (a, b) { return a.no - b.no; }); render(); }));
+    S.unsubE.push(D.watchCol(base + '/flights', function (l) { S.flights = l.sort(function (a, b) { return a.no - b.no; }); render(); autoConclude(); }));
     S.unsubE.push(D.watchCol(base + '/scores', function (l) { S.scores = l; render(); autoConclude(); }));
     S.unsubE.push(D.watchCol(base + '/pins', function (l) { S.pins = l; render(); }));
     S.unsubE.push(D.watchCol(base + '/feed', function (l) { S.feed = l.sort(function (a, b) { return b.at - a.at; }); render(); }));
   }
   function byName(a, b) { return String(a.name).localeCompare(String(b.name)); }
-  function loop() { return S.course && S.ev ? M.loopOf(S.course, S.ev.holes || 9) : null; }
+  function loop() { return S.evCourse && S.ev ? M.loopOf(S.evCourse, S.ev) : null; }
+  function scoreOpts(ev) { var lp = loop(); return M.opts(ev || S.ev, S.evCourse, lp); }
+  function board(ev) { return M.board(ev || S.ev, loop(), S.entries, S.scores, scoreOpts(ev)); }
   function autoConclude() {
     if (!S.ev || S.ev.status !== 'live' || !loop()) return;
-    var b = M.board(S.ev, loop(), S.entries, S.scores);
-    if (M.allComplete(b)) M.conclude(S.gid, S.ev._id).then(function () { U.toast('Round concluded: every flight is in'); }).catch(U.fail);
+    if (M.allComplete(board(), S.flights)) M.conclude(S.gid, S.ev._id).then(function () { U.toast('Round concluded: every flight is in'); }).catch(U.fail);
   }
+  function approvedMembers() { return S.members.filter(function (m) { return m.status === 'approved'; }); }
+  function formatName(f) { return f === 'net' ? 'Net strokeplay' : 'Stableford'; }
+  function shortFormat(f) { return f === 'net' ? 'net strokeplay' : 'Stableford'; }
 
   /* ───────── routing ───────── */
   function go(r) { if (location.hash !== '#' + r) location.hash = r; else { S.route = r; render(); } }
-  window.addEventListener('hashchange', function () { S.route = location.hash.slice(1) || 'home'; render(); });
+  window.addEventListener('hashchange', function () { S.route = location.hash.slice(1) || 'home'; S.fillOpen = false; render(); });
 
   var NAV = [['home', 'Group home'], ['event', 'Event: dates and setup'], ['players', 'Players and handicaps'], ['flights', 'Flights'],
     ['live', 'Live round'], ['results', 'Results'], ['season', 'Season statistics'], ['settings', 'Group settings']];
+  function navOn(key) { return S.route === key || (key === 'event' && S.route.indexOf('event') === 0) || (key === 'home' && S.route === 'members'); }
 
   function shell(inner) {
     var g = S.group;
-    return U.testbar() + '<header class="m-top"><div class="m-brand"><b>Parmate</b><span class="m-badge">Manager</span></div>' +
+    return U.testbar() + '<header class="m-top"><div class="m-brand">' + (g && g.logo ? '<img src="' + esc(g.logo) + '" alt="" class="m-logo">' : '') + '<b>Parmate</b><span class="m-badge">Manager</span></div>' +
       '<div class="row" style="gap:14px;font-size:14px">' +
       (S.groups.length > 1 ? '<select id="grpSel" aria-label="Group">' + S.groups.map(function (x) { return '<option value="' + x._id + '"' + (x._id === S.gid ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>'
         : (g ? '<span style="border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:6px 12px">' + esc(g.name) + '</span>' : '')) +
       '<a href="../play/' + location.search + '" style="color:#fff">Player page</a>' +
       '<button class="btn sec" id="signOut" style="min-height:34px;padding:6px 12px">Sign out</button></div></header>' +
       '<div class="m-wrap"><nav class="m-nav" aria-label="Manager">' +
-      NAV.map(function (n) { return '<a href="#' + n[0] + '" class="' + (S.route === n[0] ? 'on' : '') + '">' + n[1] + '</a>'; }).join('') +
+      NAV.map(function (n) { return '<a href="#' + n[0] + '" class="' + (navOn(n[0]) ? 'on' : '') + '">' + n[1] + '</a>'; }).join('') +
       '</nav><main class="m-main">' + inner + '</main></div>';
   }
 
@@ -89,15 +102,18 @@
     if ($('#eGo')) $('#eGo').onclick = function () { D.auth.signInEmail($('#em').value.trim(), $('#pw').value).catch(U.fail); };
     if ($('#eNew')) $('#eNew').onclick = function () { D.auth.signUpEmail($('#em').value.trim(), $('#pw').value, $('#em').value.split('@')[0]).catch(U.fail); };
   }
+  function courseOptions(sel) {
+    return S.courseList.map(function (c) { return '<option value="' + esc(c.courseId) + '"' + (c.courseId === sel ? ' selected' : '') + '>' + esc(c.name) + (c.city ? ' · ' + esc(c.city) : '') + '</option>'; }).join('');
+  }
   function vCreate() {
     return U.testbar() + '<header class="m-top"><div class="m-brand"><b>Parmate</b><span class="m-badge">Manager</span></div><button class="btn sec" id="signOut" style="min-height:34px">Sign out</button></header>' +
       '<main style="max-width:900px;margin:0 auto;padding:28px 24px" class="col"><h1>Create your group</h1><p class="muted" style="margin:0">A group is the people you play with every month. You set it up once.</p>' +
       '<div class="card col"><div class="field"><label for="cgName">Group name</label><input id="cgName" value="The Internationals"></div>' +
-      '<div class="field"><label for="cgCourse">Home course</label><select id="cgCourse"><option>Golf Amsteldijk</option></select></div>' +
+      '<div class="field"><label for="cgCourse">Home course</label><select id="cgCourse">' + courseOptions('golf-amsteldijk') + '</select><span class="small muted">From the Parmate course database</span></div>' +
       '<div class="field"><label for="cgAbout">About the group (shown to players)</label><textarea id="cgAbout" rows="2">Monthly individual tournament. Trophy for the winner.</textarea></div>' +
       '<div class="field"><label>Default format</label><div class="chips" id="cgFmt"><button class="chip on" data-v="stableford">Stableford</button><button class="chip" data-v="net">Net strokeplay</button></div></div>' +
       '<div class="row"><button class="btn" id="cgGo">Create group</button></div></div>' +
-      '<div class="note col"><b>Test project: quick start</b><span>Create The Internationals with 15 demo members and a January event, so you can try every step right away. You are added as owner and as a playing member.</span>' +
+      '<div class="note col"><b>Test project: quick start</b><span>Create The Internationals with 15 demo members and next month\'s event at step 1, so you can try every step right away. You are added as owner and as a playing member.</span>' +
       '<div class="row"><div class="field"><label for="dmH">Your handicap</label><input id="dmH" value="14.5" style="width:110px"></div><div class="field"><label for="dmG">Gender</label><select id="dmG"><option value="M">Man</option><option value="F">Woman</option></select></div>' +
       '<button class="btn gold" id="demoGo" style="align-self:flex-end">Load demo group</button></div></div></main>';
   }
@@ -106,10 +122,10 @@
     document.querySelectorAll('#cgFmt .chip').forEach(function (b) { b.onclick = function () { fmt = b.dataset.v; document.querySelectorAll('#cgFmt .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
     $('#cgGo').onclick = function () {
       this.disabled = true;
-      M.createGroup(S.user, { name: $('#cgName').value.trim() || 'My group', about: $('#cgAbout').value, defaultFormat: fmt })
+      M.createGroup(S.user, { name: $('#cgName').value.trim() || 'My group', about: $('#cgAbout').value, defaultFormat: fmt, courseId: $('#cgCourse').value })
         .then(function (gid) {
           return M.addMember(gid, { id: S.user.uid, uid: S.user.uid, name: S.user.displayName || 'Organizer', hcp: 18, gender: 'M' }).then(function () { return gid; });
-        }).then(function (gid) { U.toast('Group created'); return loadGroups().then(function () { openGroup(gid); }); }).catch(U.fail);
+        }).then(function (gid) { U.toast('Group created'); localStorage.setItem('pm_gid', gid); return loadGroups(); }).catch(U.fail);
     };
     $('#demoGo').onclick = function () {
       this.disabled = true;
@@ -118,25 +134,28 @@
     };
   }
 
-  /* ───────── A1 group home ───────── */
+  /* ───────── A1 group home, A1b all members ───────── */
   function vHome() {
     var g = S.group; if (!g) return shell('<p class="muted">Loading…</p>');
     var pending = S.members.filter(function (m) { return m.status === 'pending'; });
-    var approved = S.members.filter(function (m) { return m.status === 'approved'; });
+    var approved = approvedMembers();
     var ev = S.ev, evCard;
-    if (!ev || ev.status === 'done') evCard = '<h2>Next event</h2><p class="muted" style="margin:0">No event planned.</p><a class="btn" href="#event">Plan next event</a>';
+    if (!ev || ev.status === 'done') evCard = '<h2>Next event</h2><p class="muted" style="margin:0">No event planned.</p><a class="btn" href="#event" style="align-self:flex-start">Plan next event</a>';
     else {
-      var label = { poll: 'Date poll open', open: 'Registration open', live: 'Round live' }[ev.status];
+      var label = { draft: 'Draft · step 1', poll: 'Date poll open', open: 'Registration open', live: 'Round live' }[ev.status];
       var answered = S.avail.length, ins = S.entries.filter(function (e) { return e.answer === 'in'; }).length;
-      var line = ev.status === 'poll' ? answered + ' of ' + approved.length + ' members answered the date poll'
+      var line = ev.status === 'draft' ? 'Not sent yet: members see nothing'
+        : ev.status === 'poll' ? answered + ' of ' + approved.length + ' members answered the date poll'
         : ev.status === 'open' ? U.fmtDate(ev.date) + ' · ' + ins + (ins === 1 ? ' player in' : ' players in') : U.fmtDate(ev.date) + ' · ' + S.flights.length + ' flights';
-      var pct = ev.status === 'poll' ? Math.round(answered / Math.max(1, approved.length) * 100) : ev.status === 'open' ? Math.round(ins / Math.max(1, approved.length) * 100) : 100;
+      var pct = ev.status === 'draft' ? 0 : ev.status === 'poll' ? Math.round(answered / Math.max(1, approved.length) * 100) : ev.status === 'open' ? Math.round(ins / Math.max(1, approved.length) * 100) : 100;
       evCard = '<div class="row" style="justify-content:space-between"><h2>Next event</h2><span class="pill gold">' + label + '</span></div>' +
-        '<div style="font:600 22px Inter,sans-serif;color:var(--ink2)">' + esc(ev.name) + '</div><div class="muted small">' + (ev.holes || 9) + ' holes · ' +
-        (ev.format === 'net' ? 'Net strokeplay' : 'Stableford') + ' · ' + line + '</div><div class="bar"><i style="width:' + pct + '%"></i></div>' +
+        '<div style="font:600 22px Inter,sans-serif;color:var(--ink2)">' + esc(ev.name) + '</div><div class="muted small">' + esc(ev.courseName || g.courseName) + ' · ' + (ev.holes || 9) + ' holes · ' +
+        formatName(ev.format) + ' · ' + line + '</div><div class="bar"><i style="width:' + pct + '%"></i></div>' +
         '<a class="btn" style="align-self:flex-start" href="#' + (ev.status === 'live' ? 'live' : ev.status === 'open' ? 'players' : 'event') + '">Open event</a>';
     }
-    return shell('<div class="m-head"><div><h1>' + esc(g.name) + '</h1><p class="muted" style="margin:6px 0 0">' + esc(g.courseName) + ' · ' + approved.length + ' members</p></div>' +
+    var preview = approved.slice(0, 8);
+    return shell('<div class="m-head"><div class="row" style="gap:14px">' + (g.logo ? '<img src="' + esc(g.logo) + '" alt="' + esc(g.name) + ' logo" style="width:56px;height:56px;border-radius:12px;object-fit:cover;background:#fff">' : '') +
+      '<div><h1>' + esc(g.name) + '</h1><p class="muted" style="margin:6px 0 0">' + esc(g.courseName) + ' · ' + approved.length + ' members</p></div></div>' +
       '<div class="card row" style="padding:10px 14px"><div><div class="small muted">Group code</div><div style="font:700 22px Inter,sans-serif;letter-spacing:.18em">' + esc(g.code) + '</div></div>' +
       '<button class="btn sec" id="newCode">New code</button><button class="btn sec" id="copyMsg">Copy invite</button></div></div>' +
       '<div class="grid"><section class="card col">' + evCard + '</section>' +
@@ -147,150 +166,404 @@
       }).join('') : '<p class="muted small" style="margin:0">No open requests. Players join with the code under Menu › Tournaments.</p>') + '</section></div>' +
       '<section class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2>Members</h2><span class="muted small">' + approved.length + ' approved</span></div>' +
       '<div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:46%">Member</th><th scope="col" style="width:18%">HCP</th><th scope="col" style="width:18%">Gender</th><th scope="col" style="width:18%">Account</th></tr></thead><tbody>' +
-      approved.map(function (m) { return '<tr><th scope="row" style="font-weight:500">' + esc(m.name) + '</th><td>' + m.hcp + '</td><td>' + (m.gender === 'F' ? 'Woman' : 'Man') + '</td><td class="muted">' + (m.uid ? 'Parmate app' : 'demo / no app') + '</td></tr>'; }).join('') +
-      '</tbody></table></div><div class="row" style="margin-top:12px"><input id="amN" placeholder="Name" style="flex:1;min-width:140px"><input id="amH" placeholder="HCP" style="width:90px"><select id="amG"><option value="M">Man</option><option value="F">Woman</option></select><button class="btn sec" id="amGo">Add member without app</button></div></section>');
+      preview.map(function (m) { return '<tr><th scope="row" style="font-weight:500">' + esc(m.name) + '</th><td>' + m.hcp + '</td><td>' + (m.gender === 'F' ? 'Woman' : 'Man') + '</td><td class="muted">' + (m.uid ? 'Parmate app' : 'no app') + '</td></tr>'; }).join('') +
+      '</tbody></table></div><a href="#members" style="display:inline-block;margin-top:12px;font-weight:500">All members (' + approved.length + ')</a>' +
+      '<div class="row" style="margin-top:12px"><input id="amN" placeholder="Name" style="flex:1;min-width:140px"><input id="amH" placeholder="HCP" style="width:90px"><select id="amG"><option value="M">Man</option><option value="F">Woman</option></select><button class="btn sec" id="amGo">Add member without app</button></div></section>');
   }
   function bindHome() {
     document.querySelectorAll('[data-approve]').forEach(function (b) { b.onclick = function () { M.setMemberStatus(S.gid, b.dataset.approve, 'approved').then(function () { U.toast('Approved'); }).catch(U.fail); }; });
     document.querySelectorAll('[data-decline]').forEach(function (b) { b.onclick = function () { M.setMemberStatus(S.gid, b.dataset.decline, 'declined').catch(U.fail); }; });
     if ($('#newCode')) $('#newCode').onclick = function () { if (confirm('Make a new group code? The old code stops working; approved members stay in.')) M.newCode(S.gid, S.group).then(function (c) { U.toast('New code ' + c); }).catch(U.fail); };
     if ($('#copyMsg')) $('#copyMsg').onclick = function () {
-      var t = 'Join ' + S.group.name + ' in Parmate: open play.parmate.golf, go to Menu › Tournaments and enter code ' + S.group.code + '.';
-      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { U.toast('Invite copied'); }, function () { prompt('Copy this message', t); });
+      copyText('Join ' + S.group.name + ' in Parmate: open play.parmate.golf, go to Menu › Tournaments and enter code ' + S.group.code + '.', 'Invite copied');
     };
     if ($('#amGo')) $('#amGo').onclick = function () {
-      var n = $('#amN').value.trim(), h = parseFloat($('#amH').value); if (!n || isNaN(h)) return U.toast('Fill in name and handicap', true);
-      M.addMember(S.gid, { name: n, hcp: h, gender: $('#amG').value }).then(function () { U.toast('Member added'); }).catch(U.fail);
+      var n = $('#amN').value.trim(), h = parseFloat($('#amH').value.replace(',', '.')); if (!n || isNaN(h)) return U.toast('Fill in name and handicap', true);
+      M.addMember(S.gid, { name: n, hcp: h, gender: $('#amG').value }).then(function () { U.toast('Member added'); clean('amN', 'amH'); }).catch(U.fail);
     };
   }
 
-  /* ───────── A2 event: dates and setup ───────── */
+  var playedCache = null;
+  /** Per member: events played and the date of the last one (concluded events only). */
+  function playedStats() {
+    var done = S.events.filter(function (e) { return e.status === 'done'; });
+    var key = done.map(function (e) { return e._id + e.concludedAt; }).join();
+    if (playedCache && playedCache.key === key) return playedCache.data;
+    playedCache = { key: key, data: null };
+    Promise.all(done.map(function (ev) { return D.list(M.E(S.gid, ev._id) + '/entries').then(function (l) { return { ev: ev, entries: l }; }); })).then(function (all) {
+      var out = {};
+      all.forEach(function (x) { x.entries.forEach(function (e) {
+        if (e.answer !== 'in' || e.guest) return;
+        var o = out[e._id] || (out[e._id] = { n: 0, last: '' }); o.n++; if ((x.ev.date || '') > o.last) o.last = x.ev.date || '';
+      }); });
+      playedCache.data = out; render();
+    }).catch(U.fail);
+    return null;
+  }
+  function vMembers() {
+    var g = S.group; if (!g) return shell('');
+    var stats = playedStats(), q = S.memberSearch.toLowerCase();
+    var list = approvedMembers().filter(function (m) { return !q || m.name.toLowerCase().indexOf(q) >= 0; });
+    return shell('<div><a href="#home">Back to group home</a><div class="m-head" style="margin-top:8px"><div><h1>All members</h1><p class="muted" style="margin:6px 0 0">' + approvedMembers().length + ' approved members of ' + esc(g.name) + '</p></div>' +
+      '<div class="field" style="min-width:240px"><label for="mbSearch">Search members</label><input id="mbSearch" placeholder="Name" value="' + esc(S.memberSearch) + '"></div></div></div>' +
+      '<section class="card" style="padding:8px 6px"><div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:34%">Member</th><th scope="col" style="width:12%">HCP</th><th scope="col" style="width:18%">Last played</th><th scope="col" style="width:16%">Events played</th><th scope="col" style="width:20%;text-align:right">Remove</th></tr></thead><tbody>' +
+      list.map(function (m) {
+        var st = stats && stats[m._id], isOwner = m.uid && g.admins && g.admins[m.uid] === 'owner';
+        return '<tr><th scope="row" style="font-weight:500">' + esc(m.name) + '</th><td>' + m.hcp + '</td><td class="muted">' + (stats ? (st && st.last ? new Date(st.last + 'T12:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : 'Not yet') : '…') + '</td><td>' + (stats ? (st ? st.n : 0) : '…') + '</td>' +
+          '<td style="text-align:right">' + (isOwner ? '<span class="pill dark">Owner</span>' : '<button class="btn danger" style="min-height:34px;padding:6px 12px" data-remove="' + m._id + '" aria-label="Remove ' + esc(m.name) + '">Remove</button>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="muted small" style="margin:8px 14px">Removing asks for confirmation. The member loses access to the group\'s events, but their past results stay in the season. To come back they enter the group code and you approve them again.</p></section>');
+  }
+  function bindMembers() {
+    if ($('#mbSearch')) $('#mbSearch').oninput = function () { S.memberSearch = this.value; render(); };
+    document.querySelectorAll('[data-remove]').forEach(function (b) { b.onclick = function () {
+      var m = S.members.filter(function (x) { return x._id === b.dataset.remove; })[0];
+      if (confirm('Remove ' + m.name + ' from ' + S.group.name + '? Past results stay in the season.')) M.removeMember(S.gid, m._id).then(function () { U.toast(m.name + ' removed'); }).catch(U.fail);
+    }; });
+  }
+
+  /* ───────── A2 event: step 1 setup, step 2 dates and invitation, step 3 date and registration ───────── */
+  var STEP_ROUTES = ['event/setup', 'event/dates', 'event/open'];
+  function eventStep() {
+    var ev = S.ev;
+    if (S.route === 'event/setup') return 1; if (S.route === 'event/dates') return 2; if (S.route === 'event/open') return 3;
+    if (!ev) return 0;
+    return ev.status === 'draft' ? 1 : ev.status === 'poll' ? 2 : 3;
+  }
+  function stepPills(cur) {
+    var ev = S.ev, reached = { draft: 1, poll: 2, open: 3, live: 5, done: 5 }[ev.status] || 1;
+    var names = ['Setup', 'Dates', 'Registration', 'Flights', 'Round'], links = ['#event/setup', '#event/dates', '#event/open', '#flights', '#live'];
+    return '<ol aria-label="Event steps" class="steps">' + names.map(function (n, i) {
+      var k = i + 1, done = k <= Math.max(reached, cur), here = k === cur;
+      var cls = 'step' + (done ? ' done' : '') + (here ? ' here' : '');
+      var canGo = k <= 3 || k <= reached;
+      return '<li>' + (here ? '<span class="' + cls + '" aria-current="step">' + k + ' ' + n + '</span>'
+        : canGo ? '<a class="' + cls + '" href="' + links[i] + '">' + k + ' ' + n + '</a>' : '<span class="' + cls + '">' + k + ' ' + n + '</span>') + '</li>';
+    }).join('') + '</ol>';
+  }
+  function evHead(cur, sub) {
+    return '<div class="m-head"><div><h1>' + esc(S.ev.name) + '</h1><p class="muted" style="margin:6px 0 0">' + sub + '</p></div>' + stepPills(cur) + '</div>';
+  }
+  function evLink() { return M.eventLink(S.gid, S.ev._id); }
+  function waUrl(text) { return 'https://wa.me/?text=' + encodeURIComponent(text); }
+  function copyText(t, okMsg) {
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { U.toast(okMsg || 'Copied'); }, function () { prompt('Copy this text', t); });
+  }
+  function ctpDefault(lp) {
+    var p3 = C.par3Holes(lp), out = [];
+    [[1, 9], [10, 18]].forEach(function (r) {
+      var h = p3.filter(function (x) { return x >= r[0] && x <= r[1]; });
+      if (h.length) { out.push(h[0]); if (h.length > 1) out.push(h[h.length - 1]); }
+    });
+    return out;
+  }
+  function listAnd(a) { a = (a || []).map(String); return a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a.join(''); }
+  /** "9-holes" style names add nothing next to "9 holes"; named loops (Torenbaan, Geel-Rood) are kept. */
+  function loopLabel(l) { return /^\d+[- ]?holes?$/i.test(String(l.name).trim()) ? l.holes + ' holes' : esc(l.name) + ', ' + l.holes + ' holes'; }
+  function capText(ev) { return ev.cap != null && ev.cap !== '' ? 'Maximum Handicap Index ' + ev.cap : 'No cap'; }
+  function sideText(ev) { return ((ev.ctpHoles || []).length ? 'Closest to the pin on hole' + (ev.ctpHoles.length > 1 ? 's ' : ' ') + listAnd(ev.ctpHoles) : 'No closest to the pin') + (ev.birdiePrize ? ' · birdie prize' : ''); }
+  function startText(ev) { return (ev.startType === 'shotgun' ? 'Shotgun at ' : 'Tee times from ') + esc(ev.firstTee) + (ev.startType === 'shotgun' ? '' : ', every ' + (ev.interval || 10) + ' min, hole 1'); }
+  function loopText(ev, lp) { return esc(ev.courseName || (S.evCourse && S.evCourse.name) || '') + ' · ' + (lp ? loopLabel(lp) + ', par ' + lp.par : (ev.holes || 9) + ' holes'); }
+  function summaryBox(title, note, rows) {
+    return '<div class="ok col" style="gap:10px"><div class="row" style="justify-content:space-between;align-items:baseline"><h3 style="margin:0">' + title + '</h3><span class="small muted">' + note + '</span></div>' +
+      '<dl class="sum">' + rows.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl></div>';
+  }
+  function inviteMsg(ev) {
+    if (ev.inviteMsg) return ev.inviteMsg;
+    return ev.name + ' at ' + (ev.courseName || '') + ': ' + (ev.holes || 9) + ' holes ' + shortFormat(ev.format) +
+      ((ev.ctpHoles || []).length ? ', closest to the pin on ' + listAnd(ev.ctpHoles) : '') + '. Which dates can you play?' + (ev.answerBy ? ' Answer before ' + ev.answerBy + '.' : '');
+  }
+  function withLink(text) { var l = evLink(); return text.indexOf(l) >= 0 ? text : text + '\n' + l; }
+  function fixedMsg(ev) {
+    return 'Date fixed: the ' + ev.name + ' is on ' + U.fmtDate(ev.date) + ', ' + (ev.startType === 'shotgun' ? 'shotgun at ' : 'first tee ') + ev.firstTee + '.' + (ev.closesAt ? ' Register in Parmate before ' + ev.closesAt + '.' : ' Register in Parmate.');
+  }
+
   function vEvent() {
     var ev = S.ev;
-    if (!ev || ev.status === 'done' || S.route === 'event-new') return shell(vNewEvent());
-    var approved = S.members.filter(function (m) { return m.status === 'approved'; }).length;
+    if (!ev || ev.status === 'done') return shell(vNoEvent());
+    if (!S.evCourse) return shell('<p class="muted">Loading…</p>');
+    var st = eventStep();
+    return shell(st === 1 ? vSetup() : st === 2 ? vDates() : vOpen());
+  }
+  function vNoEvent() {
+    var last = S.events.filter(function (e) { return e.status === 'done'; })[0];
+    return '<h1>Plan the next event</h1><section class="card col"><p style="margin:0">Start with the setup. Members see nothing until you send the invitation in step 2.</p>' +
+      startFrom('neFrom') + '<div class="row"><button class="btn" id="neGo">Start setup</button></div></section>' +
+      (last ? '<p class="muted small">Last event: ' + esc(last.name) + (last.date ? ', ' + U.fmtDate(last.date) : '') + '. See Results.</p>' : '');
+  }
+  function startFrom(id) {
+    var prev = S.events.filter(function (e) { return e.status === 'done' || (S.ev && e._id !== S.ev._id); }).slice(0, 6);
+    return '<div class="row startfrom"><span style="font-weight:500">Start from</span><select id="' + id + '" aria-label="Start from"><option value="">New event (group defaults)</option>' +
+      (S.templates.length ? '<optgroup label="Templates">' + S.templates.map(function (t) { return '<option value="t:' + t._id + '">' + esc(t.name) + '</option>'; }).join('') + '</optgroup>' : '') +
+      (prev.length ? '<optgroup label="Previous setup">' + prev.map(function (e) { return '<option value="e:' + e._id + '">' + esc(e.name) + '</option>'; }).join('') + '</optgroup>' : '') +
+      '</select><span class="small muted">Fills in the setup. Everything stays editable.</span></div>';
+  }
+  function fieldsFrom(val) {
+    if (!val) return {};
+    var src = val[0] === 't' ? (S.templates.filter(function (t) { return 't:' + t._id === val; })[0] || {}).fields : S.events.filter(function (e) { return 'e:' + e._id === val; })[0];
+    var f = {}; ['courseId', 'courseName', 'loopName', 'holes', 'format', 'startType', 'firstTee', 'interval', 'ctpHoles', 'birdiePrize', 'cap', 'flightSize']
+      .forEach(function (k) { if (src && src[k] !== undefined) f[k] = src[k]; });
+    return f;
+  }
+  function newEventName() { var m = new Date(); m.setMonth(m.getMonth() + 1); return m.toLocaleDateString('en-GB', { month: 'long' }) + ' tournament'; }
+
+  function vSetup() {
+    var ev = S.ev, lp = loop(), locked = ev.status === 'live' || ev.status === 'done';
+    var p3 = lp ? C.par3Holes(lp) : [];
+    var loops = S.evCourse.loops || [];
+    var capOn = ev.cap != null && ev.cap !== '';
+    return evHead(1, ev.status === 'draft' ? 'Step 1 · draft · members see nothing until you send the invitation' : 'Step 1 · setup · invitation already sent, changes show for members right away') +
+      (ev.status === 'draft' ? '<section class="card">' + startFrom('evFrom') + '</section>' : '') +
+      '<section class="card col"><h2>1 Setup</h2><div class="grid">' +
+      '<div class="field"><label for="evName">Name</label><input id="evName" value="' + esc(ev.name) + '"' + (locked ? ' disabled' : '') + '></div>' +
+      '<div class="field"><label for="evCourse">Course</label><select id="evCourse"' + (locked ? ' disabled' : '') + '>' + courseOptions(ev.courseId || S.group.courseId) + '</select><span class="small muted">From the Parmate course database' + (S.group.courseId === ev.courseId ? ' · home course' : '') + '</span></div>' +
+      '<div class="field"><label for="evLoop">Holes</label><select id="evLoop"' + (locked ? ' disabled' : '') + '>' + loops.map(function (l) { return '<option value="' + esc(l.name) + '"' + (lp && l.name === lp.name ? ' selected' : '') + '>' + loopLabel(l).replace(', ', ' · ') + ' · par ' + l.par + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="evTee">First tee time</label><input id="evTee" type="time" value="' + esc(ev.firstTee) + '"' + (locked ? ' disabled' : '') + '></div>' +
+      '<div class="field"><label for="evInt">Minutes between flights</label><input id="evInt" type="number" min="5" max="20" value="' + (ev.interval || 10) + '"' + (locked ? ' disabled' : '') + '></div></div>' +
+      '<div class="grid" style="border-top:1px solid var(--line);padding-top:18px">' +
+      '<fieldset class="fs"><legend>Format</legend><div class="chips" data-set="format"><button class="chip' + (ev.format !== 'net' ? ' on' : '') + '" data-v="stableford">Stableford</button><button class="chip' + (ev.format === 'net' ? ' on' : '') + '" data-v="net">Net strokeplay</button></div><p class="small muted" style="margin:8px 0 0">Full playing handicap (100%). Ties: lowest handicap wins.</p></fieldset>' +
+      '<fieldset class="fs"><legend>Start</legend><div class="chips" data-set="startType"><button class="chip' + (ev.startType !== 'shotgun' ? ' on' : '') + '" data-v="tee">Tee times</button><button class="chip' + (ev.startType === 'shotgun' ? ' on' : '') + '" data-v="shotgun">Shotgun</button></div><p class="small muted" style="margin:8px 0 0">' + startText(ev) + '</p></fieldset>' +
+      '<fieldset class="fs"><legend>Side games</legend><div class="row" style="gap:8px"><span class="small">Closest to the pin:</span><span class="chips" id="ctp">' + p3.map(function (h) { return '<button class="chip' + ((ev.ctpHoles || []).indexOf(h) >= 0 ? ' on' : '') + '" data-h="' + h + '" aria-pressed="' + ((ev.ctpHoles || []).indexOf(h) >= 0) + '">' + h + '</button>'; }).join('') + '</span></div>' +
+      '<label class="row small" style="color:var(--ink);margin-top:10px"><input type="checkbox" id="evBirdie" style="min-height:0"' + (ev.birdiePrize ? ' checked' : '') + '> Birdie prize</label></fieldset>' +
+      '<fieldset class="fs"><legend>Handicap cap</legend><div class="row" style="gap:10px"><label class="row small" style="color:var(--ink)"><input type="checkbox" id="evCapOn" style="min-height:0"' + (capOn ? ' checked' : '') + '> Maximum Handicap Index</label><input id="evCap" aria-label="Maximum Handicap Index" inputmode="decimal" value="' + esc(capOn ? ev.cap : (S.group.capDefault || 36)) + '" style="width:72px"></div>' +
+      '<p class="small muted" style="margin:8px 0 0">Players above the cap play off the cap on their own tee. Group default from Group settings; change it for this event only.</p></fieldset></div>' +
+      '<p class="small muted" style="margin:0">Par 3s are offered for closest to the pin.' + (lp && lp.holes === 18 ? ' Members can also play only the front or back 9 (set per player under Players and handicaps); they are not ranked.' : '') + '</p>' +
+      summaryBox('Summary: what the invitation will say', 'Check before you send it', [
+        ['Course and holes', loopText(ev, lp)], ['Start', startText(ev)], ['Format', formatName(ev.format) + ' · full handicap · ties: lowest handicap wins'],
+        ['Side games', sideText(ev)], ['Handicap cap', capText(ev)], ['Date', ev.date ? U.fmtDate(ev.date) : 'Members pick from your proposed dates in step 2']]) +
+      '<div class="row" style="justify-content:flex-end"><p class="small muted" style="margin:0 auto 0 0;max-width:360px">A template keeps course, holes, format, start, side games and the handicap cap. Dates and registration are set for each event.</p>' +
+      '<button class="btn sec" id="evTpl">Save as template</button><button class="btn sec" id="evSave"' + (locked ? ' disabled' : '') + '>Save draft</button><button class="btn" id="evNext">Next: dates and invitation</button></div></section>';
+  }
+
+  function calendar(ev) {
+    var ym = S.calMonth || (ev.pollDates && ev.pollDates[0] ? ev.pollDates[0].slice(0, 7) : null);
+    if (!ym) { var n = new Date(); n.setDate(1); n.setMonth(n.getMonth() + 1); ym = n.toISOString().slice(0, 7); }
+    S.calMonth = ym;
+    var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1, first = new Date(y, m, 1), days = new Date(y, m + 1, 0).getDate();
+    var lead = (first.getDay() + 6) % 7, today = new Date().toISOString().slice(0, 10), cells = '';
+    for (var i = 0; i < lead; i++) cells += '<span></span>';
+    for (var d = 1; d <= days; d++) {
+      var iso = ym + '-' + (d < 10 ? '0' : '') + d, on = (ev.pollDates || []).indexOf(iso) >= 0, past = iso < today;
+      cells += '<button data-day="' + iso + '" class="' + (on ? 'on' : '') + '"' + (past ? ' disabled' : '') + ' aria-pressed="' + on + '" aria-label="' + U.fmtDate(iso) + '">' + d + '</button>';
+    }
+    return '<div class="calbox"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><button class="calnav" data-cal="-1" aria-label="Previous month">‹</button>' +
+      '<span style="font:600 16px Inter,sans-serif">' + first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) + '</span><button class="calnav" data-cal="1" aria-label="Next month">›</button></div>' +
+      '<div class="cal" role="group" aria-label="Click dates to propose them">' + ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map(function (w) { return '<span class="wd">' + w + '</span>'; }).join('') + cells + '</div>' +
+      '<p class="small muted" style="margin:0">Click a date to add it, click again to remove it.</p></div>';
+  }
+  function vDates() {
+    var ev = S.ev, approved = approvedMembers(), noApp = approved.filter(function (m) { return !m.uid; });
     var counts = {}; S.avail.forEach(function (a) { (a.dates || []).forEach(function (d) { counts[d] = (counts[d] || 0) + 1; }); });
-    var best = (ev.pollDates || []).slice().sort(function (a, b) { return (counts[b] || 0) - (counts[a] || 0); })[0];
-    var p3 = S.course ? C.par3Holes(M.loopOf(S.course, ev.holes || 9)) : [];
-    var steps = ['poll', 'open', 'live', 'done'], si = steps.indexOf(ev.status);
-    var poll = '<section class="card col"><div class="row" style="justify-content:space-between"><h2>1 Date poll</h2><span class="muted small">' + S.avail.length + ' of ' + approved + ' answered</span></div>' +
-      '<div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:30%">Date</th><th scope="col" style="width:14%">Can play</th><th scope="col" style="width:36%">Of ' + approved + ' members</th><th scope="col" style="width:20%"><br></th></tr></thead><tbody>' +
-      (ev.pollDates || []).map(function (d) {
-        var n = counts[d] || 0, on = ev.date === d;
-        return '<tr><th scope="row" style="font-weight:' + (d === best ? 600 : 500) + '">' + U.fmtDate(d) + (d === best ? ' · most' : '') + (on ? ' · <span class="pill">chosen</span>' : '') + '</th><td>' + n + '</td>' +
-          '<td><div class="bar"><i style="width:' + Math.round(n / Math.max(1, approved) * 100) + '%"></i></div></td><td><button class="btn ' + (on ? '' : 'sec') + '" data-pick="' + d + '">' + (on ? 'Chosen' : 'Pick') + '</button></td></tr>';
-      }).join('') + '</tbody></table></div>' +
-      (ev.status === 'poll' ? '<div class="row"><input type="date" id="addDate"><button class="btn sec" id="addDateGo">+ Add a date</button></div>' : '') + '</section>';
-    var setup = '<section class="card col"><h2>2 Setup</h2><div class="grid">' +
-      '<div class="field"><label for="evName">Name</label><input id="evName" value="' + esc(ev.name) + '"></div>' +
-      '<div class="field"><label for="evDate">Date</label><input id="evDate" type="date" value="' + esc(ev.date || '') + '"></div>' +
-      '<div class="field"><label for="evClose">Registration closes</label><input id="evClose" placeholder="e.g. Thu 14 Jan, 20:00" value="' + esc(ev.closesAt || '') + '"></div>' +
-      '<div class="field"><label for="evHoles">Holes</label><select id="evHoles"><option value="9"' + (ev.holes === 9 ? ' selected' : '') + '>9 holes · par 34</option><option value="18"' + (ev.holes === 18 ? ' selected' : '') + '>18 holes (9 played twice) · par 68</option></select></div>' +
-      '<div class="field"><label for="evTee">First tee time</label><input id="evTee" type="time" value="' + esc(ev.firstTee) + '"></div>' +
-      '<div class="field"><label for="evInt">Minutes between flights</label><input id="evInt" type="number" min="5" max="20" value="' + (ev.interval || 10) + '"></div></div>' +
-      '<div class="grid"><div class="field"><label>Format</label><div class="chips" data-set="format"><button class="chip' + (ev.format !== 'net' ? ' on' : '') + '" data-v="stableford">Stableford</button><button class="chip' + (ev.format === 'net' ? ' on' : '') + '" data-v="net">Net strokeplay</button></div><span class="small muted">Full handicap. Ties: lowest handicap wins.</span></div>' +
-      '<div class="field"><label>Start</label><div class="chips" data-set="startType"><button class="chip' + (ev.startType !== 'shotgun' ? ' on' : '') + '" data-v="tee">Tee times</button><button class="chip' + (ev.startType === 'shotgun' ? ' on' : '') + '" data-v="shotgun">Shotgun</button></div></div>' +
-      '<div class="field"><label>Closest to the pin</label><div class="chips" id="ctp">' + p3.map(function (h) { return '<button class="chip' + ((ev.ctpHoles || []).indexOf(h) >= 0 ? ' on' : '') + '" data-h="' + h + '">' + h + '</button>'; }).join('') + '</div>' +
-      '<label class="row small" style="color:var(--ink)"><input type="checkbox" id="evBirdie" style="min-height:0"' + (ev.birdiePrize ? ' checked' : '') + '> Birdie prize</label></div></div>' +
-      '<div class="ok"><b>Summary for members:</b> ' + esc(S.course ? S.course.name : '') + ' · ' + (ev.holes || 9) + ' holes · ' + (ev.date ? U.fmtDate(ev.date) : 'date not fixed') + ' · ' +
-      (ev.startType === 'shotgun' ? 'shotgun ' : 'tee times from ') + esc(ev.firstTee) + ' · ' + (ev.format === 'net' ? 'net strokeplay' : 'Stableford') +
-      ' · closest to the pin on ' + ((ev.ctpHoles || []).join(' and ') || 'no holes') + (ev.birdiePrize ? ' · birdie prize' : '') + ' · registration closes ' + esc(ev.closesAt || '(not set)') + '</div>' +
-      '<div class="row" style="justify-content:flex-end"><button class="btn sec" id="evSave">Save</button>' +
-      (ev.status === 'poll' ? '<button class="btn" id="evOpen">Open registration</button>' : '<span class="pill">' + { open: 'Registration open', live: 'Round live', done: 'Done' }[ev.status] + '</span>') + '</div></section>';
-    return shell('<div class="m-head"><div><h1>' + esc(ev.name) + '</h1><p class="muted" style="margin:6px 0 0">' +
-      (ev.status === 'poll' ? 'Members mark their dates in the app' : 'Date fixed: ' + U.fmtDate(ev.date)) + '</p></div>' +
-      '<ol class="chips" style="list-style:none;margin:0;padding:0">' + ['Dates', 'Registration', 'Round', 'Results'].map(function (n, i) { return '<li class="pill ' + (i <= si ? 'dark' : 'grey') + '">' + (i + 1) + ' ' + n + '</li>'; }).join('') + '</ol></div>' + poll + setup);
+    var dates = (ev.pollDates || []).slice().sort();
+    var best = dates.slice().sort(function (a, b) { return (counts[b] || 0) - (counts[a] || 0) || (a < b ? -1 : 1); })[0];
+    var sent = ev.status !== 'draft';
+    var sub = sent ? 'Step 2 · invitation sent' + (ev.invitedAt ? ' ' + new Date(ev.invitedAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '') + (ev.answerBy ? ' · answers close ' + esc(ev.answerBy) : '')
+      : 'Step 2 · pick the dates members can choose from, then send the invitation';
+    var availRows = dates.map(function (d) {
+      var n = counts[d] || 0, picked = ev.date === d;
+      return '<tr><th scope="row" style="font-weight:' + (d === best && n ? 600 : 500) + '">' + U.fmtDate(d) + (d === best && n ? ' · most' : '') + '</th><td' + (d === best && n ? ' style="font-weight:600"' : '') + '>' + n + '</td>' +
+        '<td><div class="bar"><i style="width:' + Math.round(n / Math.max(1, approved.length) * 100) + '%;' + (d === best && n ? '' : 'background:#8fbfa0') + '"></i></div></td>' +
+        '<td>' + (picked ? '<span class="pill" style="font-size:14px;padding:8px 12px">✓ Picked</span>' : '<button class="btn sec" style="min-height:36px;padding:6px 12px" data-pick="' + d + '"' + (sent ? '' : ' disabled title="Send the invitation first"') + '>' + (ev.date ? 'Pick instead' : 'Pick') + '</button>') + '</td></tr>';
+    }).join('');
+    var fill = S.fillOpen ? '<div class="col" style="gap:8px">' + noApp.map(function (m) {
+      var a = S.avail.filter(function (x) { return x._id === m._id; })[0], mine = (a && a.dates) || [];
+      return '<div class="row" style="gap:8px"><b style="font-weight:500;min-width:120px">' + esc(m.name) + '</b>' + dates.map(function (d) {
+        var on = mine.indexOf(d) >= 0; return '<button class="chip' + (on ? ' on' : '') + '" data-fill="' + m._id + '|' + d + '" aria-pressed="' + on + '">' + U.fmtDate(d) + '</button>'; }).join('') + '</div>';
+    }).join('') + '</div>' : '';
+    return evHead(2, sub) +
+      '<section class="card col"><div class="row" style="justify-content:space-between"><h2>2 Dates to propose</h2><a href="#event/open" id="skipPoll">Date already known? Skip the poll</a></div>' +
+      '<div class="row" style="align-items:flex-start;gap:24px">' + calendar(ev) +
+      '<div class="col" style="flex:1 1 240px"><span class="small muted" style="font-weight:500">' + dates.length + ' date' + (dates.length === 1 ? '' : 's') + ' members can choose from</span>' +
+      '<div class="chips">' + dates.map(function (d) { return '<span class="dchip">' + U.fmtDate(d) + '<button data-undate="' + d + '" aria-label="Remove ' + U.fmtDate(d) + '">×</button></span>'; }).join('') + '</div>' +
+      '<div class="field" style="max-width:280px"><label for="evAnswer">Answer by</label><input id="evAnswer" placeholder="e.g. Fri 8 Jan, 20:00" value="' + esc(ev.answerBy || '') + '"></div></div></div></section>' +
+      '<section class="card col"><div class="row" style="justify-content:space-between"><h2>Invitation</h2>' + (sent ? '<span class="pill">Sent to ' + approved.length + ' members</span>' : '<span class="pill grey">Not sent yet</span>') + '</div>' +
+      '<div class="grid" style="align-items:start"><div class="field"><label for="evMsg">Message (also used for WhatsApp)</label><textarea id="evMsg" rows="5">' + esc(inviteMsg(ev)) + '</textarea>' +
+      '<span class="small muted">The link is added at the end: ' + esc(evLink()) + '</span></div>' +
+      '<div class="col" style="gap:10px"><button class="btn ' + (sent ? 'sec' : '') + '" id="evSend"' + (dates.length ? '' : ' disabled') + '>' + (sent ? 'Send invitation again' : 'Send invitation') + '</button>' +
+      '<button class="btn ' + (sent ? '' : 'sec') + '" id="evWa"' + (dates.length ? '' : ' disabled') + '>' + WA_ICON + 'Share on WhatsApp</button><button class="btn sec" id="evCopy">Copy link</button>' +
+      '<p class="small muted" style="margin:0">The link opens the Parmate app on this date poll. Members sign in once; every answer is saved under their own name.</p></div></div></section>' +
+      '<section class="card col"><div class="row" style="justify-content:space-between"><h2>3 Availability</h2><span class="muted small">' + S.avail.length + ' of ' + approved.length + ' answered · updates live</span></div>' +
+      (ev.date ? '<div class="ok row" style="justify-content:space-between"><span>Picked date: <b>' + U.fmtDate(ev.date) + '</b> · ' + (counts[ev.date] || 0) + ' members can play. Pick another date below to change it.</span><a class="btn" href="#event/open">Continue to step 3</a></div>' : '') +
+      (dates.length ? '<div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:26%">Date</th><th scope="col" style="width:14%">Can play</th><th scope="col" style="width:38%">Of ' + approved.length + ' members</th><th scope="col" style="width:22%"><br></th></tr></thead><tbody>' + availRows + '</tbody></table></div>'
+        : '<p class="muted" style="margin:0">Add dates in the calendar above.</p>') +
+      '<div class="row" style="justify-content:space-between"><p class="small muted" style="margin:0">' + (noApp.length ? noApp.length + ' member' + (noApp.length === 1 ? ' has' : 's have') + ' no Parmate app' + (noApp.length <= 3 ? ': ' + noApp.map(function (m) { return esc(m.name); }).join(', ') : '') + '.' : 'Every member has the Parmate app.') + '</p>' +
+      '<div class="row">' + (S.members.some(function (m) { return m.demo; }) && sent ? '<button class="btn gold" id="demoPoll">Test: demo members answer</button>' : '') +
+      (noApp.length && sent ? '<button class="btn sec" id="fillBtn" aria-expanded="' + S.fillOpen + '">' + (S.fillOpen ? 'Done filling in' : 'Fill in for members without the app') + '</button>' : '') + '</div></div>' + fill + '</section>';
   }
-  function vNewEvent() {
-    var month = new Date(); month.setMonth(month.getMonth() + 1);
-    var name = month.toLocaleDateString('en-GB', { month: 'long' }) + ' tournament';
-    var d = S.draft || (S.draft = { dates: [] });
-    return '<h1>New event</h1><section class="card col"><div class="grid"><div class="field"><label for="neName">Name</label><input id="neName" value="' + esc(name) + '"></div>' +
-      '<div class="field"><label for="neHoles">Holes</label><select id="neHoles"><option value="9">9 holes (winter)</option><option value="18">18 holes (summer)</option></select></div>' +
-      '<div class="field"><label for="neFmt">Format</label><select id="neFmt"><option value="stableford">Stableford</option><option value="net"' + (S.group && S.group.defaultFormat === 'net' ? ' selected' : '') + '>Net strokeplay</option></select></div></div>' +
-      '<div class="field"><label>Dates to propose</label><div class="chips">' + d.dates.map(function (x) { return '<span class="pill">' + U.fmtDate(x) + '</span>'; }).join('') + '</div>' +
-      '<div class="row"><input type="date" id="neDate"><button class="btn sec" id="neAdd">+ Add date</button></div></div>' +
-      '<div class="row"><button class="btn" id="neGo"' + (d.dates.length ? '' : ' disabled') + '>Create and open the date poll</button><span class="muted small">Members get a notification to mark their dates.</span></div></section>';
+  var WA_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg>';
+
+  function vOpen() {
+    var ev = S.ev, lp = loop(), approved = approvedMembers(), opened = ['open', 'live', 'done'].indexOf(ev.status) >= 0;
+    var counts = 0; S.avail.forEach(function (a) { if ((a.dates || []).indexOf(ev.date) >= 0) counts++; });
+    var sub = opened ? 'Step 3 · registration is open' + (ev.closesAt ? ' until ' + esc(ev.closesAt) : '')
+      : ev.date && (ev.pollDates || []).indexOf(ev.date) >= 0 ? 'Step 3 · date picked from the poll: ' + U.fmtDate(ev.date) + ', ' + counts + ' members can play' : 'Step 3 · fix the date and open registration';
+    return evHead(3, sub) +
+      '<section class="card col"><h2>Date and registration</h2><div class="grid">' +
+      '<div class="field"><label for="evDate">Date</label><input id="evDate" type="date" value="' + esc(ev.date || '') + '"' + (ev.status === 'live' || ev.status === 'done' ? ' disabled' : '') + '></div>' +
+      '<div class="field"><label for="evClose">Registration closes</label><input id="evClose" placeholder="e.g. Thu 14 Jan, 20:00" value="' + esc(ev.closesAt || '') + '"></div></div>' +
+      '<p class="small muted" style="margin:0">' + (ev.status === 'poll' ? 'Members who said they can play are not registered yet: everyone confirms with I\'m in or I\'m not in. ' : '') + 'No answer counts as not in.</p>' +
+      summaryBox('Summary: what members will see', opened ? 'Registration is open' : 'Check before opening registration', [
+        ['Course and holes', loopText(ev, lp)], ['Date and start', (ev.date ? U.fmtDate(ev.date) : '(pick a date)') + ' · ' + startText(ev)],
+        ['Format', formatName(ev.format) + ' · full handicap · ties: lowest handicap wins'], ['Side games', sideText(ev)], ['Handicap cap', capText(ev)],
+        ['Registration', (ev.closesAt ? 'Closes ' + esc(ev.closesAt) : 'No closing time set') + ' · no answer counts as not in'], ['Sent to', 'All ' + approved.length + ' approved members, with a notification']]) + '</section>' +
+      '<section class="card col"><h2>Notification</h2><div class="msgbox">' + esc(fixedMsg(ev)) + '<br><span style="color:var(--brand)">' + esc(evLink()) + '</span></div>' +
+      '<div class="row" style="justify-content:flex-end">' + (opened ? '' : '<button class="btn sec" id="evSave3">Save draft</button>') +
+      '<button class="btn sec" id="evWa3"' + (ev.date ? '' : ' disabled') + '>' + WA_ICON + 'Share on WhatsApp</button>' +
+      (opened ? '<a class="btn" href="#players">Go to players</a>' : '<button class="btn" id="evOpen">Open registration and notify</button>') + '</div></section>';
   }
+
   function bindEvent() {
-    if ($('#neAdd')) $('#neAdd').onclick = function () { var v = $('#neDate').value; if (v && S.draft.dates.indexOf(v) < 0) { S.draft.dates.push(v); S.draft.dates.sort(); render(); } };
     if ($('#neGo')) $('#neGo').onclick = function () {
       this.disabled = true;
-      M.createEvent(S.gid, { name: $('#neName').value.trim(), holes: +$('#neHoles').value, format: $('#neFmt').value, pollDates: S.draft.dates, ctpHoles: +$('#neHoles').value === 18 ? [1, 9, 10, 18] : [1, 9] })
-        .then(function () { S.draft = null; U.toast('Date poll opened'); go('event'); }).catch(U.fail);
+      var f = fieldsFrom($('#neFrom').value), g = S.group;
+      var base = { name: newEventName(), courseId: g.courseId, courseName: g.courseName, cap: g.capDefault != null ? g.capDefault : null };
+      M.loadCourse(f.courseId || g.courseId).then(function (c) {
+        var lp = M.loopOf(c, f.loopName ? f : { holes: 9 });
+        return M.createEvent(S.gid, Object.assign(base, { loopName: lp.name, holes: lp.holes, ctpHoles: ctpDefault(lp) }, f));
+      }).then(function () { U.toast('Draft created'); go('event/setup'); }).catch(U.fail);
     };
     if (!S.ev) return;
-    var eid = S.ev._id;
-    document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () { M.updateEvent(S.gid, eid, { date: b.dataset.pick }).catch(U.fail); }; });
-    if ($('#addDateGo')) $('#addDateGo').onclick = function () { var v = $('#addDate').value; if (!v) return; var l = (S.ev.pollDates || []).concat([v]).filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(); M.updateEvent(S.gid, eid, { pollDates: l }).catch(U.fail); };
-    document.querySelectorAll('[data-set] .chip').forEach(function (b) { b.onclick = function () { var p = {}; p[b.parentNode.dataset.set] = b.dataset.v; M.updateEvent(S.gid, eid, p).catch(U.fail); }; });
-    document.querySelectorAll('#ctp .chip').forEach(function (b) { b.onclick = function () { var h = +b.dataset.h, l = (S.ev.ctpHoles || []).slice(); var i = l.indexOf(h); if (i >= 0) l.splice(i, 1); else l.push(h); l.sort(function (a, c) { return a - c; }); M.updateEvent(S.gid, eid, { ctpHoles: l }).catch(U.fail); }; });
-    function collect() {
-      return { name: $('#evName').value.trim(), date: $('#evDate').value, closesAt: $('#evClose').value.trim(), holes: +$('#evHoles').value,
-        firstTee: $('#evTee').value || '10:20', interval: +$('#evInt').value || 10, birdiePrize: $('#evBirdie').checked };
+    var gid = S.gid, eid = S.ev._id, ev = S.ev;
+    function upd(p, msg) { return M.updateEvent(gid, eid, p).then(function () { if (msg) U.toast(msg); }).catch(U.fail); }
+    // step 1
+    if ($('#evFrom')) $('#evFrom').onchange = function () {
+      var f = fieldsFrom(this.value); if (!this.value) return;
+      upd(f, 'Setup filled in from ' + this.options[this.selectedIndex].text);
+    };
+    if ($('#evCourse')) $('#evCourse').onchange = function () {
+      M.loadCourse(this.value).then(function (c) {
+        var lp = M.loopOf(c, { holes: ev.holes || 9 });
+        S.evCourse = c; upd({ courseId: c.courseId, courseName: c.name, loopName: lp.name, holes: lp.holes, ctpHoles: ctpDefault(lp) });
+      });
+    };
+    if ($('#evLoop')) $('#evLoop').onchange = function () {
+      var lp = M.loopOf(S.evCourse, { loopName: this.value }); upd({ loopName: lp.name, holes: lp.holes, ctpHoles: ctpDefault(lp) });
+    };
+    document.querySelectorAll('[data-set] .chip').forEach(function (b) { b.onclick = function () { var p = {}; p[b.parentNode.dataset.set] = b.dataset.v; upd(p); }; });
+    document.querySelectorAll('#ctp .chip').forEach(function (b) { b.onclick = function () { var h = +b.dataset.h, l = (ev.ctpHoles || []).slice(); var i = l.indexOf(h); if (i >= 0) l.splice(i, 1); else l.push(h); l.sort(function (a, c) { return a - c; }); upd({ ctpHoles: l }); }; });
+    if ($('#evBirdie')) $('#evBirdie').onchange = function () { upd({ birdiePrize: this.checked }); };
+    if ($('#evCapOn')) $('#evCapOn').onchange = function () { var v = parseFloat($('#evCap').value.replace(',', '.')); upd({ cap: this.checked && !isNaN(v) ? v : null }); };
+    if ($('#evCap')) $('#evCap').onchange = function () { var v = parseFloat(this.value.replace(',', '.')); if (isNaN(v)) return U.toast('Not a number', true); if ($('#evCapOn').checked) upd({ cap: v }); };
+    function collect1() {
+      return { name: $('#evName').value.trim() || ev.name, firstTee: $('#evTee').value || '10:20', interval: +$('#evInt').value || 10 };
     }
-    if ($('#evSave')) $('#evSave').onclick = function () { M.updateEvent(S.gid, eid, collect()).then(function () { U.toast('Saved'); }).catch(U.fail); };
+    if ($('#evSave')) $('#evSave').onclick = function () { upd(collect1(), 'Draft saved').then(cleanAll); };
+    if ($('#evNext')) $('#evNext').onclick = function () { (ev.status === 'live' || ev.status === 'done' ? Promise.resolve() : M.updateEvent(gid, eid, collect1())).then(function () { cleanAll(); go('event/dates'); }).catch(U.fail); };
+    if ($('#evTpl')) $('#evTpl').onclick = function () {
+      var name = prompt('Template name', (ev.holes === 18 ? 'Monthly 18 holes ' : 'Monthly 9 holes ') + shortFormat(ev.format)); if (!name) return;
+      M.saveTemplate(gid, name, Object.assign({}, ev, collect1())).then(function () { U.toast('Template saved'); }).catch(U.fail);
+    };
+    // step 2
+    document.querySelectorAll('[data-cal]').forEach(function (b) { b.onclick = function () {
+      var y = +S.calMonth.slice(0, 4), m = +S.calMonth.slice(5, 7) - 1 + (+b.dataset.cal), d = new Date(y, m, 1);
+      S.calMonth = d.getFullYear() + '-' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1); render();
+    }; });
+    function setDates(l) { l = l.filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(); var p = { pollDates: l }; if (ev.date && l.indexOf(ev.date) < 0 && ev.status === 'poll') p.date = ''; upd(p); }
+    document.querySelectorAll('[data-day]').forEach(function (b) { b.onclick = function () {
+      var d = b.dataset.day, l = (ev.pollDates || []).slice(), i = l.indexOf(d); if (i >= 0) l.splice(i, 1); else l.push(d); setDates(l);
+    }; });
+    document.querySelectorAll('[data-undate]').forEach(function (b) { b.onclick = function () { setDates((ev.pollDates || []).filter(function (x) { return x !== b.dataset.undate; })); }; });
+    if ($('#evAnswer')) $('#evAnswer').onchange = function () { upd({ answerBy: this.value.trim() }).then(function () { clean('evAnswer'); }); };
+    function msg() { var t = $('#evMsg').value.trim(); return t; }
+    function saveMsg() { var t = msg(); return t && t !== inviteMsg(Object.assign({}, ev, { inviteMsg: null })) ? M.updateEvent(gid, eid, { inviteMsg: t }) : Promise.resolve(); }
+    if ($('#evSend')) $('#evSend').onclick = function () {
+      if (!(ev.pollDates || []).length) return U.toast('Add at least one date', true);
+      saveMsg().then(function () { return M.sendInvitation(gid, eid, Object.assign({}, ev, { answerBy: $('#evAnswer').value.trim() })); })
+        .then(function () { clean('evMsg'); U.toast('Invitation sent to ' + approvedMembers().length + ' members'); }).catch(U.fail);
+    };
+    if ($('#evWa')) $('#evWa').onclick = function () {
+      saveMsg().then(function () { clean('evMsg'); window.open(waUrl(withLink(msg())), '_blank', 'noopener'); });
+    };
+    if ($('#evCopy')) $('#evCopy').onclick = function () { copyText(evLink(), 'Link copied'); };
+    document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () { upd({ date: b.dataset.pick }, 'Picked ' + U.fmtDate(b.dataset.pick)); }; });
+    if ($('#fillBtn')) $('#fillBtn').onclick = function () { S.fillOpen = !S.fillOpen; render(); };
+    document.querySelectorAll('[data-fill]').forEach(function (b) { b.onclick = function () {
+      var p = b.dataset.fill.split('|'), m = S.members.filter(function (x) { return x._id === p[0]; })[0];
+      var a = S.avail.filter(function (x) { return x._id === m._id; })[0], l = ((a && a.dates) || []).slice(), i = l.indexOf(p[1]);
+      if (i >= 0) l.splice(i, 1); else l.push(p[1]);
+      M.setAvailability(gid, eid, m._id, m.name, l.sort()).catch(U.fail);
+    }; });
+    if ($('#demoPoll')) $('#demoPoll').onclick = function () { SEED.demoPoll(gid, ev, S.members).then(function () { U.toast('Demo members answered the poll'); }).catch(U.fail); };
+    // step 3
+    function collect3() { return { date: $('#evDate').value, closesAt: $('#evClose').value.trim() }; }
+    if ($('#evSave3')) $('#evSave3').onclick = function () { upd(collect3(), 'Saved').then(cleanAll); };
+    if ($('#evClose') && ['open', 'live', 'done'].indexOf(ev.status) >= 0) $('#evClose').onchange = function () { upd({ closesAt: this.value.trim() }, 'Saved').then(cleanAll); };
+    if ($('#evDate')) $('#evDate').onchange = function () { if (this.value) upd({ date: this.value }).then(function () { clean('evDate'); }); };
+    if ($('#evWa3')) $('#evWa3').onclick = function () { window.open(waUrl(fixedMsg(Object.assign({}, ev, collect3())) + '\n' + evLink()), '_blank', 'noopener'); };
     if ($('#evOpen')) $('#evOpen').onclick = function () {
-      var p = collect(); if (!p.date) return U.toast('Pick a date first', true);
-      M.updateEvent(S.gid, eid, Object.assign(p, { status: 'open' })).then(function () {
-        return M.feed(S.gid, eid, 'info', 'Date fixed: ' + U.fmtDate(p.date) + '. Register now.');
-      }).then(function () { U.toast('Registration open'); go('players'); }).catch(U.fail);
+      var p = collect3(); if (!p.date) return U.toast('Pick a date first', true);
+      M.updateEvent(gid, eid, Object.assign(p, { status: 'open' })).then(function () {
+        return M.feed(gid, eid, 'info', 'Date fixed: ' + U.fmtDate(p.date) + '. Register now' + (p.closesAt ? ' (closes ' + p.closesAt + ')' : '') + '.');
+      }).then(function () { cleanAll(); U.toast('Registration open'); go('players'); }).catch(U.fail);
     };
   }
 
   /* ───────── A3 players and handicaps ───────── */
+  function notOpenYet(title) { return shell('<h1>' + title + '</h1><div class="note">Fix the date and open registration first (Event: dates and setup, step 3).</div>'); }
   function vPlayers() {
-    var ev = S.ev; if (!ev || ev.status === 'poll') return shell('<h1>Players and handicaps</h1><div class="note">Fix the date and open registration first (Event: dates and setup).</div>');
-    var loopX = loop(), approved = S.members.filter(function (m) { return m.status === 'approved'; });
+    var ev = S.ev; if (!ev || ev.status === 'draft' || ev.status === 'poll') return notOpenYet('Players and handicaps');
+    var loopX = loop(), opts = scoreOpts(), approved = approvedMembers(), is18 = loopX && loopX.holes === 18;
     var byId = {}; S.entries.forEach(function (e) { byId[e._id] = e; });
     var ins = S.entries.filter(function (e) { return e.answer === 'in'; }), outs = S.entries.filter(function (e) { return e.answer === 'out' && !e.guest; });
     var none = approved.filter(function (m) { return !byId[m._id]; }), guests = ins.filter(function (e) { return e.guest; });
+    var nines = ins.filter(function (e) { return is18 && e.nine; });
     var locked = ev.handicapsLocked;
     function teeSel(e) {
-      var list = loopX ? (e.gender === 'F' ? loopX.women : loopX.tees) : [];
-      return '<select data-tee="' + e._id + '"' + (locked ? ' disabled' : '') + '>' + list.map(function (t) { return '<option' + (t.label === e.tee ? ' selected' : '') + '>' + t.label + '</option>'; }).join('') + '</select>';
+      var list = loopX ? (e.gender === 'F' ? loopX.women : loopX.tees) : [], cur = loopX ? C.teeFor(loopX, e.gender, e.tee) : null;
+      return '<select data-tee="' + e._id + '" aria-label="Tee for ' + esc(e.name) + '"' + (locked ? ' disabled' : '') + '>' + list.map(function (t) { return '<option' + (cur && t.label === cur.label ? ' selected' : '') + '>' + t.label + '</option>'; }).join('') + '</select>';
     }
+    function holesSel(e) {
+      var v = e.nine || '18';
+      return '<select data-nine="' + e._id + '" aria-label="Holes for ' + esc(e.name) + '"' + (v !== '18' ? ' class="hi"' : '') + (locked ? ' disabled' : '') + '>' +
+        [['18', '18 holes'], ['front', 'Front 9'], ['back', 'Back 9']].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === v ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
+    }
+    var empty = '<td></td><td></td>' + (is18 ? '<td></td>' : '') + '<td></td>';
     var rows = ins.map(function (e) {
-      var ph = loopX ? C.playingHandicap(e.hcp, C.teeFor(loopX, e.gender, e.tee), loopX.holes) : '';
-      return '<tr><th scope="row" style="font-weight:500">' + esc(e.name) + (e.guest ? ' <span class="pill grey">GUEST</span>' : '') + '</th><td><span class="pill">In</span></td>' +
-        '<td><input data-hcp="' + e._id + '" value="' + e.hcp + '" style="width:80px"' + (locked ? ' disabled' : '') + '></td>' +
+      var t = loopX ? C.playerTotals(e, loopX, null, opts) : null;
+      return '<tr><th scope="row" style="font-weight:500">' + esc(e.name) + (e.guest ? ' <span class="pill grey">GUEST</span>' : '') + (t && t.nine ? '<span class="small" style="display:block;color:var(--goldink);font-weight:400">' + (t.nine === 'back' ? 'Back 9, joins at hole 10' : 'Front 9') + ': not ranked</span>' : '') + '</th><td><span class="pill">In</span></td>' +
+        '<td><input data-hcp="' + e._id + '" aria-label="Handicap index for ' + esc(e.name) + '" value="' + e.hcp + '" style="width:80px"' + (locked ? ' disabled' : '') + '>' + (t && t.capped != null ? '<span class="small" style="display:block;color:var(--goldink)">plays off ' + t.index + ' (cap)</span>' : '') + '</td>' +
         '<td><label class="row small" style="color:var(--ink)"><input type="checkbox" data-chk="' + e._id + '"' + (e.checked ? ' checked' : '') + (locked ? ' disabled' : '') + ' style="min-height:0"> checked</label></td>' +
-        '<td>' + teeSel(e) + '</td><td>' + (ph === null ? '' : ph) + '</td><td><button class="btn link" style="color:var(--red)" data-out="' + e._id + '"' + (locked ? ' disabled' : '') + '>Remove</button></td></tr>';
+        '<td>' + teeSel(e) + '</td>' + (is18 ? '<td>' + holesSel(e) + '</td>' : '') + '<td style="font-weight:600">' + (t && t.ph != null ? t.ph : '') + '</td><td><button class="btn link" style="color:var(--red)" data-out="' + e._id + '"' + (locked ? ' disabled' : '') + '>Remove</button></td></tr>';
     }).join('') + outs.map(function (e) {
-      return '<tr><th scope="row" style="font-weight:500;color:var(--muted)">' + esc(e.name) + '</th><td><span class="pill grey">Not in</span></td><td class="muted">' + e.hcp + '</td><td></td><td></td><td></td><td><button class="btn link" data-in="' + e._id + '">Add as in</button></td></tr>';
+      return '<tr><th scope="row" style="font-weight:500;color:var(--muted)">' + esc(e.name) + '</th><td><span class="pill grey">Not in</span></td><td class="muted">' + e.hcp + '</td>' + empty + '<td><button class="btn link" data-in="' + e._id + '">Add as in</button></td></tr>';
     }).join('') + none.map(function (m) {
-      return '<tr><th scope="row" style="font-weight:500;color:var(--muted)">' + esc(m.name) + '</th><td><span class="pill grey" style="background:#fff;border:1px dashed var(--line2)">No answer</span></td><td class="muted">' + m.hcp + '</td><td></td><td></td><td></td><td><button class="btn link" data-add="' + m._id + '">Add as in</button></td></tr>';
+      return '<tr><th scope="row" style="font-weight:500;color:var(--muted)">' + esc(m.name) + '</th><td><span class="pill grey" style="background:#fff;border:1px dashed var(--line2)">No answer</span></td><td class="muted">' + m.hcp + '</td>' + empty + '<td><button class="btn link" data-add="' + m._id + '">Add as in</button></td></tr>';
     }).join('');
     var demoBtn = S.members.some(function (m) { return m.demo; }) && ev.status === 'open' ? '<button class="btn sec" id="demoAns">Test: demo members answer</button>' : '';
-    return shell('<div class="m-head"><div><h1>Players and handicaps</h1><p class="muted" style="margin:6px 0 0">' + esc(ev.name) + ' · ' + U.fmtDate(ev.date) + (ev.closesAt ? ' · registration closes ' + esc(ev.closesAt) : '') + '</p></div>' +
+    return shell('<div class="m-head"><div><h1>Players and handicaps</h1><p class="muted" style="margin:6px 0 0">' + esc(ev.name) + ' · ' + U.fmtDate(ev.date) + ' · ' + (loopX ? loopX.holes : 9) + ' holes' + (ev.closesAt ? ' · registration closes ' + esc(ev.closesAt) : '') + '</p></div>' +
       '<div class="row">' + demoBtn + '<button class="btn ' + (locked ? 'sec' : 'gold') + '" id="lock">' + (locked ? 'Unlock handicaps' : 'Lock handicaps') + '</button></div></div>' +
       '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><div class="stat"><span class="small muted">I\'m in</span><b style="color:var(--brand)">' + (ins.length - guests.length) + '</b></div>' +
+      (is18 ? '<div class="stat"><span class="small muted">Playing 9 holes</span><b>' + nines.length + '</b></div>' : '') +
       '<div class="stat"><span class="small muted">I\'m not in</span><b>' + outs.length + '</b></div><div class="stat"><span class="small muted">No answer (counts as not in)</span><b>' + none.length + '</b></div>' +
       '<div class="stat"><span class="small muted">Guests</span><b>' + guests.length + '</b></div></div>' +
-      (locked ? '<div class="ok">Handicaps are locked for this round. Playing handicaps follow the WHS formula for ' + (ev.holes || 9) + ' holes.</div>' : '') +
-      '<section class="card" style="padding:8px 6px"><div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:22%">Player</th><th scope="col" style="width:11%">Answer</th><th scope="col" style="width:13%">HCP index</th>' +
-      '<th scope="col" style="width:16%">Golf.nl</th><th scope="col" style="width:14%">Tee</th><th scope="col" style="width:10%">Playing HCP</th><th scope="col" style="width:14%"><br></th></tr></thead><tbody>' + rows + '</tbody></table></div></section>' +
+      (locked ? '<div class="ok">Handicaps are locked for this round. Playing handicaps follow the WHS formula for ' + (loopX ? loopX.holes : 9) + ' holes' + (opts.cap != null ? ', with a maximum Handicap Index of ' + opts.cap : '') + '.</div>' : '') +
+      '<section class="card" style="padding:8px 6px"><div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:20%">Player</th><th scope="col" style="width:9%">Answer</th><th scope="col" style="width:14%">HCP index</th>' +
+      '<th scope="col" style="width:13%">Golf.nl</th><th scope="col" style="width:12%">Tee</th>' + (is18 ? '<th scope="col" style="width:13%">Holes</th>' : '') + '<th scope="col" style="width:9%">Playing HCP</th><th scope="col" style="width:10%"><br></th></tr></thead><tbody>' + rows + '</tbody></table></div></section>' +
+      (is18 ? '<section class="note col" style="gap:6px"><b>Playing 9 holes in an 18-hole event</b><span>Front 9 or Back 9 gives the WHS 9-hole playing handicap on the player\'s own tee: half the index, rounded to one decimal. Strokes go to the hardest of their 9 holes by the 18-hole stroke index.</span>' +
+        '<span>9-hole players appear in their own list, not ranked: they can\'t finish 1st or 2nd. They do play for closest to the pin and the birdie prize on their holes. A Back 9 player joins their flight at hole 10.</span></section>' : '') +
+      '<p class="muted small" style="margin:0">Handicaps come from the player or their Parmate profile. Change one to match Golf.nl; on the morning of the event, Lock handicaps fixes them for the round. Guests are scored but never win a prize.' + (opts.cap != null ? ' Handicap cap for this event: ' + opts.cap + '.' : '') + '</p>' +
       '<section class="card col"><h2>Add a guest</h2><p class="muted small" style="margin:0">Guests are scored but never win the tournament or a side prize.</p>' +
       '<div class="row"><input id="gN" placeholder="Name" style="flex:1;min-width:140px"><input id="gH" placeholder="HCP" style="width:90px"><select id="gG"><option value="M">Man</option><option value="F">Woman</option></select><button class="btn sec" id="gGo">Add guest</button></div></section>' +
       '<div class="row" style="justify-content:flex-end"><a class="btn" href="#flights">Next: flights</a></div>');
   }
   function bindPlayers() {
     if (!S.ev) return; var gid = S.gid, eid = S.ev._id;
-    document.querySelectorAll('[data-hcp]').forEach(function (i) { i.onchange = function () { var v = parseFloat(i.value.replace(',', '.')); if (isNaN(v)) return U.toast('Not a number', true); M.updateEntry(gid, eid, i.dataset.hcp, { hcp: v }).catch(U.fail); }; });
+    document.querySelectorAll('[data-hcp]').forEach(function (i) { i.onchange = function () { var v = parseFloat(i.value.replace(',', '.')); if (isNaN(v)) return U.toast('Not a number', true); M.updateEntry(gid, eid, i.dataset.hcp, { hcp: v }).then(function () { clean(i.id); }).catch(U.fail); }; });
     document.querySelectorAll('[data-chk]').forEach(function (i) { i.onchange = function () { M.updateEntry(gid, eid, i.dataset.chk, { checked: i.checked }).catch(U.fail); }; });
     document.querySelectorAll('[data-tee]').forEach(function (i) { i.onchange = function () { M.updateEntry(gid, eid, i.dataset.tee, { tee: i.value }).catch(U.fail); }; });
+    document.querySelectorAll('[data-nine]').forEach(function (i) { i.onchange = function () { M.updateEntry(gid, eid, i.dataset.nine, { nine: i.value === '18' ? null : i.value }).catch(U.fail); }; });
     document.querySelectorAll('[data-out]').forEach(function (b) { b.onclick = function () { M.removeEntry(gid, eid, b.dataset.out).catch(U.fail); }; });
     document.querySelectorAll('[data-in]').forEach(function (b) { b.onclick = function () { M.updateEntry(gid, eid, b.dataset.in, { answer: 'in' }).catch(U.fail); }; });
     document.querySelectorAll('[data-add]').forEach(function (b) { b.onclick = function () { var m = S.members.filter(function (x) { return x._id === b.dataset.add; })[0]; M.answer(gid, eid, m, 'in').catch(U.fail); }; });
-    if ($('#gGo')) $('#gGo').onclick = function () { var n = $('#gN').value.trim(), h = parseFloat($('#gH').value); if (!n || isNaN(h)) return U.toast('Fill in name and handicap', true); M.addGuest(gid, eid, { name: n, hcp: h, gender: $('#gG').value }).then(function () { U.toast('Guest added'); }).catch(U.fail); };
+    if ($('#gGo')) $('#gGo').onclick = function () { var n = $('#gN').value.trim(), h = parseFloat($('#gH').value.replace(',', '.')); if (!n || isNaN(h)) return U.toast('Fill in name and handicap', true); M.addGuest(gid, eid, { name: n, hcp: h, gender: $('#gG').value }).then(function () { U.toast('Guest added'); clean('gN', 'gH'); }).catch(U.fail); };
     if ($('#lock')) $('#lock').onclick = function () { M.updateEvent(gid, eid, { handicapsLocked: !S.ev.handicapsLocked }).catch(U.fail); };
     if ($('#demoAns')) $('#demoAns').onclick = function () { SEED.demoAnswers(gid, S.ev, S.members).then(function () { U.toast('Demo members answered'); }).catch(U.fail); };
   }
-
   /* ───────── A4 flights ───────── */
   var MAX_FLIGHT = 5;
+  function teeShort(e) { var lp = loop(), t = lp ? C.teeFor(lp, e.gender, e.tee) : null; return t ? esc(t.label) : ''; }
   function vFlights() {
-    var ev = S.ev; if (!ev || ev.status === 'poll') return shell('<h1>Flights</h1><div class="note">Open registration first.</div>');
+    var ev = S.ev; if (!ev || ev.status === 'draft' || ev.status === 'poll') return notOpenYet('Flights');
     var ins = S.entries.filter(function (e) { return e.answer === 'in'; });
     var byId = {}; S.entries.forEach(function (e) { byId[e._id] = e; });
     var editable = ev.status !== 'live' && ev.status !== 'done';
@@ -301,7 +574,7 @@
           var open = editable && S.moveOpen === id;
           return '<li data-eid="' + id + '"' + (editable ? ' class="dragitem"' : '') + '>' + (editable ? '<span class="grip" aria-hidden="true">⋮⋮</span>' : '') +
             '<span style="flex:1;min-width:0">' + esc(e.name) + (e.guest ? ' <span class="small muted">guest</span>' : '') + '</span>' +
-            '<span class="small muted">' + (typeof e.hcp === 'number' ? e.hcp.toFixed(1) : esc(e.hcp)) + ' · ' + (e.tee === 'Forward' ? 'R' : 'Y') + '</span>' +
+            '<span class="small muted">' + (typeof e.hcp === 'number' ? e.hcp.toFixed(1) : esc(e.hcp)) + ' · ' + teeShort(e) + (e.nine ? ' · ' + (e.nine === 'back' ? 'back 9 from hole 10' : 'front 9') : '') + '</span>' +
             (editable ? '<button class="movebtn" data-moveopen="' + id + '" aria-expanded="' + open + '" aria-label="Move ' + esc(e.name) + ' to another flight">Move</button>' : '') + '</li>' +
             (open ? '<li class="movemenu" role="group" aria-label="Move ' + esc(e.name) + ' to"><span class="small muted">Move to</span>' + S.flights.filter(function (x) { return x._id !== f._id; }).map(function (x) {
               var full = x.entryIds.length >= MAX_FLIGHT;
@@ -379,36 +652,57 @@
     };
   }
 
+
   /* ───────── A5 live, A6 results ───────── */
-  function boardHtml(b, fmt, withEdit) {
-    var rows = b.ranked.map(function (r) {
-      return '<tr><td style="font-weight:700;color:' + (r.pos <= 3 ? 'var(--brand)' : 'inherit') + '">' + r.pos + '</td><th scope="row" style="font-weight:500">' + esc(r.name) + (r.guest ? ' <span class="small muted">guest</span>' : '') + '</th>' +
-        '<td>' + r.hcp + '</td><td>' + (r.totals.complete ? 'F' : r.totals.thru) + '</td><td style="font-weight:' + (fmt === 'stableford' ? 700 : 400) + '">' + r.totals.points + '</td><td style="font-weight:' + (fmt === 'net' ? 700 : 400) + '">' + C.fmtToPar(r.totals.netToPar) + '</td><td>' + (r.totals.gross || '') + '</td></tr>';
-    }).join('') + b.waiting.map(function (r) { return '<tr><td class="muted">-</td><th scope="row" style="font-weight:500;color:var(--muted)">' + esc(r.name) + '</th><td>' + r.hcp + '</td><td class="muted" colspan="1">-</td><td></td><td></td><td></td></tr>'; }).join('');
-    return '<div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:8%">Pos</th><th scope="col" style="width:32%">Player</th><th scope="col" style="width:10%">HCP</th><th scope="col" style="width:10%">Thru</th><th scope="col" style="width:13%">Points</th><th scope="col" style="width:13%">Net</th><th scope="col" style="width:14%">Strokes</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  function uidNames() { var n = {}; S.entries.forEach(function (e) { if (e.uid) n[e.uid] = e.name; }); Object.keys((S.group && S.group.adminNames) || {}).forEach(function (u) { n[u] = n[u] || S.group.adminNames[u]; }); return n; }
+  /** Holes entered by someone other than the flight's scorer: "hole 5 by Marc S." */
+  function editedText(r) {
+    var f = S.flights.filter(function (x) { return x._id === r.flightId; })[0], names = uidNames(), out = [];
+    if (!f || !f.scorerUid) return '';
+    Object.keys(r.by || {}).forEach(function (h) { var u = r.by[h]; if (u && u !== f.scorerUid && names[u]) out.push('hole ' + h + ' by ' + names[u]); });
+    return out.join(', ');
+  }
+  function boardHtml(b, fmt, showEdited) {
+    var cols = '<th scope="col" style="width:8%">Pos</th><th scope="col" style="width:' + (showEdited ? 26 : 32) + '%">Player</th><th scope="col" style="width:9%">HCP</th><th scope="col" style="width:8%">Thru</th><th scope="col" style="width:11%">Points</th><th scope="col" style="width:11%">Net</th><th scope="col" style="width:10%">Strokes</th>' + (showEdited ? '<th scope="col" style="width:17%">Edited</th>' : '');
+    function row(r, pos) {
+      var ed = showEdited ? editedText(r) : '';
+      return '<tr><td style="font-weight:700;color:' + (pos && pos <= 3 ? 'var(--brand)' : 'inherit') + '">' + (pos || '-') + '</td><th scope="row" style="font-weight:500">' + esc(r.name) + (r.guest ? ' <span class="small muted">guest, no prize</span>' : '') +
+        (r.totals.capped != null ? ' <span class="small" style="color:var(--goldink);font-weight:400">capped from ' + r.totals.capped + '</span>' : '') + (r.nine ? ' <span class="small muted" style="font-weight:400">' + (r.nine === 'back' ? 'Back 9' : 'Front 9') + '</span>' : '') + '</th>' +
+        '<td>' + r.hcp + '</td><td>' + (r.totals.complete ? 'F' : r.totals.thru) + '</td><td style="font-weight:' + (fmt === 'stableford' ? 700 : 400) + '">' + r.totals.points + '</td><td style="font-weight:' + (fmt === 'net' ? 700 : 400) + '">' + C.fmtToPar(r.totals.netToPar) + '</td><td>' + (r.totals.gross || '') + '</td>' +
+        (showEdited ? '<td class="small" style="color:' + (ed ? 'var(--goldink)' : 'var(--muted)') + '">' + (ed || '-') + '</td>' : '') + '</tr>';
+    }
+    var waiting = b.waiting.map(function (r) { return '<tr><td class="muted">-</td><th scope="row" style="font-weight:500;color:var(--muted)">' + esc(r.name) + (r.nine ? ' <span class="small" style="font-weight:400">' + (r.nine === 'back' ? 'Back 9' : 'Front 9') + '</span>' : '') + '</th><td>' + r.hcp + '</td><td class="muted">-</td><td></td><td></td><td></td>' + (showEdited ? '<td></td>' : '') + '</tr>'; }).join('');
+    var main = '<div class="scroll"><table class="t"><thead><tr>' + cols + '</tr></thead><tbody>' + b.ranked.map(function (r) { return row(r, r.pos); }).join('') + (b.nines && b.nines.length ? '' : waiting) + '</tbody></table></div>';
+    if (!b.nines || !b.nines.length) return main;
+    return '<h2 style="margin:4px 10px 8px">' + (loop() ? loop().holes : 18) + ' holes</h2>' + main +
+      (waiting ? '<div class="scroll"><table class="t"><tbody>' + waiting + '</tbody></table></div>' : '') +
+      '<h2 style="margin:18px 10px 4px">9 holes (not ranked)</h2><p class="small muted" style="margin:0 10px 8px">Can\'t finish 1st or 2nd. Closest to the pin and the birdie prize count on their holes, and so do birdies and pin wins in the season.</p>' +
+      '<div class="scroll"><table class="t"><thead><tr>' + cols + '</tr></thead><tbody>' + b.nines.map(function (r) { return row(r, null); }).join('') + '</tbody></table></div>';
   }
   function sideGames(b) {
-    var ev = S.ev, prize = {}; b.all.forEach(function (r) { prize[r.id] = !r.guest; });
+    var ev = S.ev, nineOf = {}; b.all.forEach(function (r) { nineOf[r.id] = r.nine; });
     var pins = (ev.ctpHoles || []).map(function (h) { var p = S.pins.filter(function (x) { return String(x._id) === String(h); })[0];
-      return '<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span>Hole ' + h + (p ? ' · ' + esc(p.name) : '') + '</span><b>' + (p ? p.metres + ' m' : '<span class="muted" style="font-weight:400">no one yet</span>') + '</b></div>'; }).join('');
-    var birdies = []; b.all.forEach(function (r) { if (!r.guest) r.totals.birdies.forEach(function (h) { birdies.push(esc(r.name) + ' · hole ' + h); }); });
-    return '<section class="card col"><h3>Closest to the pin</h3>' + pins + '</section><section class="card col"><h3>Birdies</h3>' + (birdies.length ? birdies.map(function (x) { return '<div>' + x + '</div>'; }).join('') : '<span class="muted small">None yet</span>') + '</section>';
+      return '<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span>Hole ' + h + (p ? ' · ' + esc(p.name) + (nineOf[p.entryId] ? ' <span class="small" style="color:var(--goldink)">9 holes</span>' : '') : '') + '</span><b>' + (p ? p.metres + ' m' : '<span class="muted" style="font-weight:400">no one yet</span>') + '</b></div>'; }).join('');
+    var birdies = []; b.all.forEach(function (r) { if (!r.guest) r.totals.birdies.forEach(function (h) { birdies.push(esc(r.name) + ' · hole ' + h + (r.nine ? ' <span class="small" style="color:var(--goldink)">9 holes</span>' : '')); }); });
+    return '<section class="card col"><h3>Closest to the pin</h3>' + (pins || '<span class="muted small">No pin holes in this event</span>') + '</section><section class="card col"><h3>Birdies</h3>' + (birdies.length ? birdies.map(function (x) { return '<div>' + x + '</div>'; }).join('') : '<span class="muted small">None yet</span>') + '</section>';
   }
   function vLive() {
     var ev = S.ev, lp = loop(); if (!ev || ev.status !== 'live' || !lp) return shell('<h1>Live round</h1><div class="note">' + (ev && ev.status === 'done' ? 'The round is concluded. See Results.' : 'Publish the flights to start the round.') + '</div>');
-    var b = M.board(ev, lp, S.entries, S.scores), fmt = S.fmt || ev.format, byId = {}; b.all.forEach(function (r) { byId[r.id] = r; });
+    var b = board(), fmt = S.fmt || ev.format, byId = {}; b.all.forEach(function (r) { byId[r.id] = r; });
     var fl = S.flights.map(function (f) {
-      var thru = Math.min.apply(null, f.entryIds.map(function (id) { return byId[id] ? byId[id].totals.thru : 0; }));
+      var thru = Math.min.apply(null, f.entryIds.map(function (id) { var r = byId[id]; return r ? (r.nine === 'back' ? 9 + r.totals.thru : r.nine === 'front' ? (r.totals.complete ? lp.holes : r.totals.thru) : r.totals.thru) : 0; }));
       return '<div class="stat"><div style="font-weight:600">' + esc(f.time) + ' · Flight ' + f.no + '</div><div class="small ' + (f.scorerName ? 'muted' : '') + '" style="margin:4px 0 8px;' + (f.scorerName ? '' : 'color:#6b5500') + '">' +
         (f.scorerName ? 'Scorer ' + esc(f.scorerName) : 'No scorer yet') + ' · thru ' + thru + '</div><div class="bar"><i style="width:' + Math.round(thru / lp.holes * 100) + '%"></i></div></div>';
     }).join('');
     var anyDemo = S.flights.some(function (f) { return !f.uids || !f.uids.length; });
-    return shell('<div class="m-head"><div><span class="pill">LIVE</span><h1 style="margin-top:6px">' + esc(ev.name) + '</h1><p class="muted" style="margin:6px 0 0">' + (ev.format === 'net' ? 'Net strokeplay' : 'Stableford') + ' · ' + lp.holes + ' holes · concludes on its own when every flight has entered its last hole</p></div>' +
-      '<div class="row"><a class="btn sec" href="../play/' + location.search + '#board">Public leaderboard</a>' + (anyDemo ? '<button class="btn gold" id="sim3">Test: play 3 holes for demo flights</button><button class="btn gold" id="simAll">Test: finish demo flights</button>' : '') + '<button class="btn gold" id="simReal" title="Fills only the empty holes. Scores already entered stay.">Test: finish all flights</button>' + '</div></div>' +
+    var rb = { ranked: C.rank(b.ranked, fmt), nines: C.rank(b.nines, fmt).map(function (r) { r.pos = null; return r; }), waiting: b.waiting };
+    return shell('<div class="m-head"><div><span class="pill">LIVE</span><h1 style="margin-top:6px">' + esc(ev.name) + '</h1><p class="muted" style="margin:6px 0 0">' + formatName(ev.format) + ' · ' + lp.holes + ' holes · concludes on its own when every flight has entered its last hole</p></div>' +
+      '<div class="row">' + (anyDemo ? '<button class="btn gold" id="sim3">Test: play 3 holes for demo flights</button><button class="btn gold" id="simAll">Test: finish demo flights</button>' : '') + '<button class="btn gold" id="simReal" title="Fills only the empty holes. Scores already entered stay.">Test: finish all flights</button>' + '</div></div>' +
       '<div class="grid">' + fl + '</div><div class="row" style="align-items:flex-start;gap:20px"><section class="card" style="flex:999 1 460px;min-width:0;padding:16px 8px 8px">' +
       '<div class="chips" style="padding:0 10px 10px"><button class="chip' + (fmt === 'stableford' ? ' on' : '') + '" data-fmt="stableford">Stableford</button><button class="chip' + (fmt === 'net' ? ' on' : '') + '" data-fmt="net">Net</button></div>' +
-      boardHtml({ ranked: C.rank(b.ranked, fmt), waiting: b.waiting }, fmt) + '</section><aside class="col" style="flex:1 1 260px">' + sideGames(b) +
-      '<section class="card col"><h3>Happening now</h3>' + (S.feed.slice(0, 8).map(function (f) { return '<div class="small">' + esc(f.text) + ' <span class="muted">· ' + U.ago(f.at) + '</span></div>'; }).join('') || '<span class="muted small">Nothing yet</span>') + '</section></aside></div>');
+      boardHtml(rb, fmt, false) + '</section><aside class="col" style="flex:1 1 260px">' + sideGames(b) +
+      '<section class="card col"><h3>Happening now</h3>' + (S.feed.slice(0, 8).map(function (f) { return '<div class="small">' + esc(f.text) + ' <span class="muted">· ' + U.ago(f.at) + '</span></div>'; }).join('') || '<span class="muted small">Nothing yet</span>') + '</section>' +
+      '<p class="small muted" style="margin:0">The leaderboard is only visible to approved members of the group, in the Parmate app.</p></aside></div>');
   }
   function bindLive() {
     document.querySelectorAll('[data-fmt]').forEach(function (b) { b.onclick = function () { S.fmt = b.dataset.fmt; render(); }; });
@@ -421,76 +715,140 @@
     };
     if ($('#simAll')) $('#simAll').onclick = function () { SEED.playOtherFlights(S.gid, S.ev, loop(), S.entries, S.flights).catch(U.fail); };
   }
+  function resultsText(ev, b, pr) {
+    var val = function (r) { return ev.format === 'net' ? 'net ' + C.fmtToPar(r.totals.netToPar) : r.totals.points + ' points'; };
+    var lines = [ev.name + ' · ' + (S.group ? S.group.name : '') + ' · ' + U.fmtDate(ev.date)];
+    pr.slice(0, 3).forEach(function (r, i) { lines.push((i + 1) + '. ' + r.name + ', ' + val(r)); });
+    (ev.ctpHoles || []).forEach(function (h) { var p = S.pins.filter(function (x) { return String(x._id) === String(h); })[0]; if (p) lines.push('Closest to the pin hole ' + h + ': ' + p.name + ', ' + p.metres + ' m'); });
+    var bl = []; b.all.forEach(function (r) { if (!r.guest) r.totals.birdies.forEach(function (h) { bl.push(r.name + ' (' + h + ')'); }); });
+    if (bl.length) lines.push('Birdies: ' + bl.join(', '));
+    return lines.join('\n');
+  }
   function vResults() {
     var ev = S.events.filter(function (e) { return e.status === 'done'; })[0];
     if (!ev || !S.ev || S.ev._id !== ev._id) return shell('<h1>Results</h1><div class="note">' + (S.ev && S.ev.status === 'live' ? 'The round is still live. Results appear here when the last flight is in.' : 'No concluded round yet.') + '</div>');
     var lp = loop(); if (!lp) return shell('<p class="muted">Loading…</p>');
-    var b = M.board(ev, lp, S.entries, S.scores), pr = M.prizeRanking(b);
-    var w = pr[0], second = pr[1];
-    return shell('<div class="m-head"><div><h1>' + esc(ev.name) + ': results</h1><p class="muted" style="margin:6px 0 0">Concluded ' + (ev.concludedAt ? new Date(ev.concludedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '') + ' · players were notified</p></div>' +
-      '<button class="btn danger" id="reopen">Reopen round</button></div>' +
-      '<div class="grid"><div class="card" style="background:var(--deep);color:#fff;border:none"><div class="small" style="color:var(--gold);font-weight:700">WINNER · TROPHY</div><div style="font:700 22px Inter,sans-serif">' + (w ? esc(w.name) : '-') + '</div><div class="small">' + (w ? (ev.format === 'net' ? 'net ' + C.fmtToPar(w.totals.netToPar) : w.totals.points + ' points') : '') + '</div></div>' +
-      '<div class="card"><div class="small muted" style="font-weight:700">SECOND</div><div style="font:700 22px Inter,sans-serif">' + (second ? esc(second.name) : '-') + '</div><div class="small muted">' + (second ? (ev.format === 'net' ? 'net ' + C.fmtToPar(second.totals.netToPar) : second.totals.points + ' points') : '') + '</div></div></div>' +
-      '<div class="row" style="align-items:flex-start;gap:20px"><section class="card" style="flex:999 1 460px;min-width:0;padding:8px">' + boardHtml(b, ev.format) + '</section><aside class="col" style="flex:1 1 260px">' + sideGames(b) + '</aside></div>');
+    var b = board(ev), pr = M.prizeRanking(b);
+    var w = pr[0], second = pr[1], val = function (r) { return ev.format === 'net' ? 'net ' + C.fmtToPar(r.totals.netToPar) : r.totals.points + ' points'; };
+    var tie = w && second && (ev.format === 'net' ? w.totals.netToPar === second.totals.netToPar : w.totals.points === second.totals.points);
+    return shell('<div class="m-head"><div><h1>' + esc(ev.name) + ': results</h1><p class="muted" style="margin:6px 0 0">' + U.fmtDate(ev.date) + ' · ' + lp.holes + ' holes · concluded ' + (ev.concludedAt ? new Date(ev.concludedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '') + ' · players were notified</p></div>' +
+      '<div class="row"><button class="btn danger" id="reopen">Reopen round</button><button class="btn" id="share">Share results</button></div></div>' +
+      '<div class="grid"><div class="card" style="background:var(--deep);color:#fff;border:none"><div class="small" style="color:var(--gold);font-weight:700">WINNER · TROPHY</div><div style="font:700 22px Inter,sans-serif">' + (w ? esc(w.name) : '-') + '</div><div class="small">' + (w ? val(w) : '') + '</div></div>' +
+      '<div class="card"><div class="small muted" style="font-weight:700">SECOND</div><div style="font:700 22px Inter,sans-serif">' + (second ? esc(second.name) : '-') + '</div><div class="small muted">' + (second ? val(second) + (tie ? ' · lower handicap wins the tie' : '') : '') + '</div></div></div>' +
+      '<div class="row" style="align-items:flex-start;gap:20px"><section class="card" style="flex:999 1 520px;min-width:0;padding:16px 8px 8px">' + boardHtml(b, ev.format, true) +
+      '<p class="small muted" style="margin:8px 14px 6px">Score corrections by flight members are listed in Edited, so you can check them before closing the month.</p></section><aside class="col" style="flex:1 1 260px">' + sideGames(b) + '</aside></div>');
   }
-  function bindResults() { if ($('#reopen')) $('#reopen').onclick = function () { if (confirm('Reopen the round? Scores can be changed again.')) M.reopen(S.gid, S.ev._id).then(function () { go('live'); }).catch(U.fail); }; }
+  function bindResults() {
+    if ($('#reopen')) $('#reopen').onclick = function () { if (confirm('Reopen the round? Scores can be changed again.')) M.reopen(S.gid, S.ev._id).then(function () { go('live'); }).catch(U.fail); };
+    if ($('#share')) $('#share').onclick = function () {
+      var ev = S.ev, b = board(ev), t = resultsText(ev, b, M.prizeRanking(b));
+      if (navigator.share) navigator.share({ title: ev.name + ' results', text: t }).catch(function () {});
+      else window.open(waUrl(t), '_blank', 'noopener');
+    };
+  }
 
   /* ───────── A7 season, A8 settings ───────── */
   var seasonCache = null;
   function vSeason() {
     if (!S.course) return shell('<p class="muted">Loading…</p>');
     var done = S.events.filter(function (e) { return e.status === 'done'; });
-    if (!seasonCache || seasonCache.key !== done.map(function (e) { return e._id + e.concludedAt; }).join()) {
-      seasonCache = { key: done.map(function (e) { return e._id + e.concludedAt; }).join(), rows: null };
-      M.season(S.gid, S.course, S.events).then(function (r) { seasonCache.rows = r.rows; render();
-      }).catch(U.fail);
+    var key = done.map(function (e) { return e._id + e.concludedAt; }).join();
+    if (!seasonCache || seasonCache.key !== key) {
+      seasonCache = { key: key, rows: null };
+      M.season(S.gid, S.course, S.events).then(function (r) { seasonCache.rows = r.rows; render(); }).catch(U.fail);
     }
-    var rows = seasonCache.rows;
+    var rows = seasonCache.rows, rank = 0;
     return shell('<div class="m-head"><div><h1>Season ' + new Date().getFullYear() + '</h1><p class="muted" style="margin:6px 0 0">After ' + done.length + ' concluded event' + (done.length === 1 ? '' : 's') + ' · guests are not ranked</p></div></div>' +
-      '<div class="note">Season points per finishing place are still to be decided. For now players are ordered by average Stableford points.</div>' +
+      '<div class="note">Season points per finishing place are still to be decided. For now players are ordered by average Stableford points. 9-hole rounds in an 18-hole event count for birdies and pin wins only.</div>' +
       (rows ? '<section class="card" style="padding:8px"><div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:6%">#</th><th scope="col" style="width:26%">Player</th><th scope="col" style="width:10%">Played</th><th scope="col" style="width:12%">Best finish</th><th scope="col" style="width:14%">Avg points</th><th scope="col" style="width:12%">Avg net</th><th scope="col" style="width:10%">Birdies</th><th scope="col" style="width:10%">Pin wins</th></tr></thead><tbody>' +
-        rows.map(function (s, i) { return '<tr><td>' + (i + 1) + '</td><th scope="row" style="font-weight:500">' + esc(s.name) + '</th><td>' + s.played + '</td><td>' + U.ordinal(s.best) + '</td><td>' + C.round1(s.pts / s.played) + '</td><td>' + C.round1(s.net / s.played) + '</td><td>' + s.birdies + '</td><td>' + s.pins + '</td></tr>'; }).join('') +
+        rows.map(function (s) { var p = s.played; return '<tr><td>' + (p ? ++rank : '-') + '</td><th scope="row" style="font-weight:500">' + esc(s.name) + '</th><td>' + p + '</td><td>' + (p ? U.ordinal(s.best) : '-') + '</td><td>' + (p ? C.round1(s.pts / p) : '-') + '</td><td>' + (p ? C.round1(s.net / p) : '-') + '</td><td>' + s.birdies + '</td><td>' + s.pins + '</td></tr>'; }).join('') +
         '</tbody></table></div></section>' : '<p class="muted">Loading…</p>'));
   }
   function vSettings() {
     var g = S.group; if (!g) return shell('');
     var withApp = S.members.filter(function (m) { return m.uid && m.status === 'approved'; });
-    var isOwner = g.admins && g.admins[S.user.uid] === 'owner';
-    return shell('<h1>Group settings</h1><section class="card col"><h2>Admins and roles</h2><div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:40%">Person</th><th scope="col" style="width:25%">Role</th><th scope="col" style="width:35%">Can</th></tr></thead><tbody>' +
+    var role = g.admins && g.admins[S.user.uid], isOwner = role === 'owner', canEdit = role === 'owner' || role === 'organizer';
+    var capOn = g.capDefault != null && g.capDefault !== '';
+    return shell('<h1>Group settings</h1>' +
+      '<section class="card col"><div class="row" style="justify-content:space-between"><h2>Group profile</h2><span class="small muted">Members see this in the Parmate app</span></div>' +
+      '<div class="profile-grid"><div class="col" style="gap:8px"><div class="logo-slot">' + (g.logo ? '<img src="' + esc(g.logo) + '" alt="' + esc(g.name) + ' logo">' : '<span>Group logo</span>') + '</div>' +
+      (canEdit ? '<label class="btn sec" for="gpLogo" style="cursor:pointer">' + (g.logo ? 'Change logo' : 'Upload logo') + '</label><input id="gpLogo" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only">' +
+        (g.logo ? '<button class="btn link" id="gpLogoDel" style="color:var(--red)">Remove logo</button>' : '') : '') +
+      '<span class="small muted">PNG or JPG. Cropped to a square.</span></div>' +
+      '<div class="col"><div class="field"><label for="gpName">Group name</label><input id="gpName" value="' + esc(g.name) + '"' + (canEdit ? '' : ' disabled') + '></div>' +
+      '<div class="field"><label for="gpAbout">Description</label><textarea id="gpAbout" rows="3"' + (canEdit ? '' : ' disabled') + '>' + esc(g.about || '') + '</textarea></div>' +
+      '<div class="field"><label for="gpCourse">Home course</label><select id="gpCourse"' + (canEdit ? '' : ' disabled') + '>' + courseOptions(g.courseId) + '</select><span class="small muted">Pre-filled in every new event</span></div>' +
+      (canEdit ? '<div class="row" style="justify-content:flex-end"><button class="btn" id="gpSave">Save profile</button></div>' : '') + '</div></div></section>' +
+      '<section class="card col"><div class="row" style="justify-content:space-between"><h2>Admins and roles</h2></div><div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:30%">Person</th><th scope="col" style="width:22%">Role</th><th scope="col" style="width:48%">Can</th></tr></thead><tbody>' +
       Object.keys(g.admins || {}).map(function (uid) { var r = g.admins[uid]; return '<tr><th scope="row" style="font-weight:500">' + esc((g.adminNames || {})[uid] || uid) + '</th><td><span class="pill ' + (r === 'owner' ? 'dark' : '') + '">' + r + '</span></td><td class="muted">' +
         { owner: 'Everything, including admins', organizer: 'Events, players, handicaps, flights, results', helper: 'Fix scores and flights on the day' }[r] + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-      (isOwner ? '<div class="row"><select id="roleWho"><option value="">Member with the Parmate app…</option>' + withApp.filter(function (m) { return !(g.admins || {})[m.uid]; }).map(function (m) { return '<option value="' + m.uid + '">' + esc(m.name) + '</option>'; }).join('') + '</select>' +
-        '<select id="roleWhat"><option value="organizer">Organizer</option><option value="helper">Helper</option></select><button class="btn sec" id="roleGo">Add admin</button></div>' : '') + '</section>' +
-      '<section class="card col"><h2>Group code</h2><div style="font:700 28px Inter,sans-serif;letter-spacing:.2em">' + esc(g.code) + '</div><p class="muted small" style="margin:0">Players enter it in the Parmate app under Menu › Tournaments.</p></section>' +
-      '<section class="card col"><h2>Privacy</h2><p class="muted" style="margin:0">Handicaps and scores are visible to this group only. This prototype runs on a separate test project with test data.</p></section>');
+      (isOwner ? '<div class="row"><select id="roleWho" aria-label="Member"><option value="">Member with the Parmate app…</option>' + withApp.filter(function (m) { return !(g.admins || {})[m.uid]; }).map(function (m) { return '<option value="' + m.uid + '">' + esc(m.name) + '</option>'; }).join('') + '</select>' +
+        '<select id="roleWhat" aria-label="Role"><option value="organizer">Organizer</option><option value="helper">Helper</option></select><button class="btn sec" id="roleGo">+ Add admin</button></div>' : '') + '</section>' +
+      '<div class="grid"><section class="card col"><h2>Handicap cap</h2><div class="row" style="gap:10px"><label class="row small" style="color:var(--ink)"><input type="checkbox" id="gsCapOn" style="min-height:0"' + (capOn ? ' checked' : '') + (canEdit ? '' : ' disabled') + '> Maximum Handicap Index</label>' +
+      '<input id="gsCap" aria-label="Maximum Handicap Index" inputmode="decimal" value="' + esc(capOn ? g.capDefault : 36) + '" style="width:72px"' + (canEdit ? '' : ' disabled') + '></div>' +
+      '<p class="small muted" style="margin:0">Players above the cap play off the cap on their own tee. Pre-filled in every new event; change it per event in the setup.</p></section>' +
+      '<section class="card col"><h2>Group code</h2><div style="font:700 28px Inter,sans-serif;letter-spacing:.2em">' + esc(g.code) + '</div><p class="muted small" style="margin:0">Players enter it in the Parmate app under Menu › Tournaments.</p><a href="#home">Group code and join requests</a></section>' +
+      '<section class="card col"><h2>Privacy</h2><p class="muted" style="margin:0">Handicaps, scores and the leaderboard are visible to this group\'s approved members only. This prototype runs on a separate test project with test data.</p></section></div>');
+  }
+  /** Shrink an image to a 256 px square (centre crop) as a data URL, small enough to keep with the group. */
+  function squareLogo(file) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () {
+        var s = Math.min(img.width, img.height), c = document.createElement('canvas'); c.width = c.height = 256;
+        var ctx = c.getContext('2d'); ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 256, 256);
+        URL.revokeObjectURL(url);
+        var png = c.toDataURL('image/png'); resolve(png.length < 180000 ? png : c.toDataURL('image/jpeg', 0.86));
+      };
+      img.onerror = function () { reject(new Error('Could not read this image')); };
+      img.src = url;
+    });
   }
   function bindSettings() {
+    var g = S.group;
     if ($('#roleGo')) $('#roleGo').onclick = function () { var uid = $('#roleWho').value; if (!uid) return; var m = S.members.filter(function (x) { return x.uid === uid; })[0]; M.setRole(S.gid, uid, m.name, $('#roleWhat').value).then(function () { U.toast('Admin added'); }).catch(U.fail); };
+    if ($('#gpLogo')) $('#gpLogo').onchange = function () { var f = this.files[0]; if (!f) return; squareLogo(f).then(function (d) { return M.updateGroup(S.gid, g, { logo: d }); }).then(function () { U.toast('Logo saved'); }).catch(U.fail); };
+    if ($('#gpLogoDel')) $('#gpLogoDel').onclick = function () { M.updateGroup(S.gid, g, { logo: null }).then(function () { U.toast('Logo removed'); }).catch(U.fail); };
+    if ($('#gpSave')) $('#gpSave').onclick = function () {
+      var cid = $('#gpCourse').value, c = S.courseList.filter(function (x) { return x.courseId === cid; })[0];
+      M.updateGroup(S.gid, g, { name: $('#gpName').value.trim() || g.name, about: $('#gpAbout').value.trim(), courseId: cid, courseName: c ? c.name : g.courseName })
+        .then(function () { cleanAll(); U.toast('Profile saved'); }).catch(U.fail);
+    };
+    function saveCap() { var v = parseFloat($('#gsCap').value.replace(',', '.')); M.updateGroup(S.gid, g, { capDefault: $('#gsCapOn').checked && !isNaN(v) ? v : null }).then(function () { cleanAll(); U.toast('Handicap cap saved'); }).catch(U.fail); }
+    if ($('#gsCapOn')) $('#gsCapOn').onchange = saveCap;
+    if ($('#gsCap')) $('#gsCap').onchange = function () { if ($('#gsCapOn').checked) saveCap(); };
   }
 
   /* ───────── render ───────── */
-  var VIEWS = { home: [vHome, bindHome], event: [vEvent, bindEvent], 'event-new': [vEvent, bindEvent], players: [vPlayers, bindPlayers], flights: [vFlights, bindFlights],
-    live: [vLive, bindLive], results: [vResults, bindResults], season: [vSeason, function () {}], settings: [vSettings, bindSettings] };
-  var pending = false;
+  var VIEWS = { home: [vHome, bindHome], members: [vMembers, bindMembers], event: [vEvent, bindEvent], 'event/setup': [vEvent, bindEvent], 'event/dates': [vEvent, bindEvent], 'event/open': [vEvent, bindEvent],
+    players: [vPlayers, bindPlayers], flights: [vFlights, bindFlights], live: [vLive, bindLive], results: [vResults, bindResults], season: [vSeason, function () {}], settings: [vSettings, bindSettings] };
+  /* Fields someone is typing in keep their text across live re-renders until saved. */
+  var dirty = {};
+  document.addEventListener('input', function (e) { var t = e.target; if (t && t.id && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'checkbox' && t.type !== 'file') dirty[t.id] = t.value; }, true);
+  function clean() { for (var i = 0; i < arguments.length; i++) delete dirty[arguments[i]]; }
+  function cleanAll() { dirty = {}; }
+  var pendingRender = false, lastRoute = null;
   function render() {
     if (S.dragging) { S.renderAfterDrag = true; return; }
-    if (pending) return; pending = true;
+    if (pendingRender) return; pendingRender = true;
     requestAnimationFrame(function () {
-      pending = false;
-      var app = $('#app'), focus = document.activeElement && document.activeElement.id, val = focus && document.activeElement.value;
+      pendingRender = false;
+      if (S.route !== lastRoute) { cleanAll(); lastRoute = S.route; }
+      var app = $('#app'), act = document.activeElement, focus = act && act.id, selS = act && act.selectionStart, selE = act && act.selectionEnd;
       if (!S.user) { app.innerHTML = vSignIn(); bindSignIn(); return; }
       if (S.route === 'create' || !S.gid) { app.innerHTML = vCreate(); bindCreate(); bindCommon(); return; }
       var v = VIEWS[S.route] || VIEWS.home; app.innerHTML = v[0](); v[1](); bindCommon();
-      if (focus && document.getElementById(focus) && /^(addDate|neDate|amN|amH|gN|gH)$/.test(focus)) { var el = document.getElementById(focus); el.value = val; el.focus(); }
+      Object.keys(dirty).forEach(function (id) { var el = document.getElementById(id); if (el && el.value !== dirty[id]) el.value = dirty[id]; });
+      if (focus) { var el = document.getElementById(focus); if (el && el !== document.activeElement) { el.focus(); try { if (selS != null) el.setSelectionRange(selS, selE); } catch (e) {} } }
     });
   }
   function bindCommon() {
     if ($('#signOut')) $('#signOut').onclick = function () { D.auth.signOut(); };
     if ($('#grpSel')) $('#grpSel').onchange = function () { openGroup(this.value); };
-    if ($('#newEvt')) $('#newEvt').onclick = function () { go('event-new'); };
   }
 
   S.route = location.hash.slice(1) || 'home';
+  M.courses().then(function (l) { S.courseList = l; render(); });
   D.auth.onChange(function (u) {
     S.user = u; clear(S.unsubG); clear(S.unsubE);
     if (u) { if (S.route === 'create') S.route = 'home'; loadGroups(); } else render();
