@@ -205,6 +205,23 @@
       ops.push({ type: 'update', path: E(gid, ev._id) + '/entries/' + entryId, data: { flightId: toFid } });
       return D.batch(ops);
     },
+    /** Back to registration so the admin can still change flights or players; entered scores stay. */
+    unpublishFlights: function (gid, eid) { return D.update(E(gid, eid), { flightsPublished: false, status: 'open' }); },
+    /** Finish every flight and conclude (test button and admin override). */
+    finishAll: function (gid, eid, flights) {
+      var ops = flights.map(function (f) { return { type: 'update', path: E(gid, eid) + '/flights/' + f._id, data: { finishedAt: D.now() } }; });
+      ops.push({ type: 'update', path: E(gid, eid), data: { status: 'done', concludedAt: D.now() } });
+      return D.batch(ops);
+    },
+    setFlightTime: function (gid, eid, fid, time) { return D.update(E(gid, eid) + '/flights/' + fid, { time: time, customTime: true }); },
+    /** First tee or interval changed: recompute the times of flights that have no time of their own. */
+    retime: function (gid, ev, flights) {
+      var ops = flights.filter(function (f) { return !f.customTime; }).map(function (f) {
+        var t = ev.startType === 'shotgun' ? ev.firstTee : C.addMinutes(ev.firstTee, (f.no - 1) * (ev.interval || 10));
+        return { type: 'update', path: E(gid, ev._id) + '/flights/' + f._id, data: { time: t } };
+      });
+      return ops.length ? D.batch(ops) : Promise.resolve();
+    },
     publishFlights: function (gid, eid) { return D.update(E(gid, eid), { flightsPublished: true, status: 'live', handicapsLocked: true }); },
 
     /* ── round ── */
@@ -252,7 +269,21 @@
       var pos = 0; return board.ranked.filter(function (r) { return !r.guest; }).map(function (r) { pos++; return Object.assign({}, r, { prizePos: pos }); });
     }
   };
-  /** Season statistics over concluded events (guests excluded). Resolves to rows sorted by average points. */
+  /** Season points (Robbie, Dec 2026): places 1-10 earn 15, 12, 10, 8, 6, 5, 4, 3, 2, 1; taking part 1;
+   *  birdie 2, eagle 4, hole in one 15 (instead of eagle); closest to the pin 3. Guests are skipped, so members move up.
+   *  9-hole rounds inside an 18-hole event count for birdies, eagles and pins only. */
+  var PLACE_PTS = [15, 12, 10, 8, 6, 5, 4, 3, 2, 1];
+  M.SEASON_RULE = { place: PLACE_PTS, part: 1, birdie: 2, eagle: 4, hio: 15, pin: 3 };
+  function holeBonus(t, loop) {
+    var out = { birdies: 0, eagles: 0, hios: 0, pts: 0 };
+    t.perHole.forEach(function (ph, i) {
+      if (!ph || !ph.gross) return;
+      var d = loop.parPerHole[i] - ph.gross;
+      if (ph.gross === 1) { out.hios++; out.pts += 15; } else if (d >= 2) { out.eagles++; out.pts += 4; } else if (d === 1) { out.birdies++; out.pts += 2; }
+    });
+    return out;
+  }
+  /** Season statistics over concluded events (guests excluded). Rows sorted by season points. */
   M.season = function (gid, course, events) {
     var done = events.filter(function (e) { return e.status === 'done'; });
     return Promise.all(done.map(function (ev) {
@@ -261,32 +292,31 @@
         .then(function (r) { return { ev: ev, entries: r[0], scores: r[1], pins: r[2], course: r[3] }; });
     })).then(function (all) {
       var stats = {};
+      function row(id, name) { return stats[id] || (stats[id] = { id: id, name: name, played: 0, pts: 0, net: 0, birdies: 0, eagles: 0, hios: 0, pins: 0, best: 99, wins: 0, seconds: 0,
+        season: 0, parts: { place: 0, part: 0, holes: 0, pins: 0 }, hist: [] }); }
       all.forEach(function (x) {
         var lp = loopOf(x.course, x.ev), b = M.board(x.ev, lp, x.entries, x.scores, M.opts(x.ev, x.course, lp));
-        function row(id, name) { return stats[id] || (stats[id] = { id: id, name: name, played: 0, pts: 0, net: 0, birdies: 0, pins: 0, best: 99, wins: 0, seconds: 0, hist: [] }); }
         var pinsBy = {}; x.pins.forEach(function (p) { pinsBy[p.entryId] = (pinsBy[p.entryId] || 0) + 1; });
-        M.prizeRanking(b).forEach(function (r) {
-          var s = row(r.id, r.name);
-          s.played++; s.pts += r.totals.points; s.net += r.totals.netToPar; s.birdies += r.totals.birdies.length;
-          s.best = Math.min(s.best, r.prizePos); if (r.prizePos === 1) s.wins++; if (r.prizePos === 2) s.seconds++;
-          s.hist.push({ eid: x.ev._id, name: x.ev.name, date: x.ev.date || '', pts: r.totals.points, net: r.totals.netToPar, pos: r.prizePos, birdies: r.totals.birdies.length, pins: pinsBy[r.id] || 0, nine: null });
-        });
-        // 9-of-18 rounds count for birdies and pin wins only (Robbie, 14 Dec 2026)
-        b.nines.forEach(function (r) {
-          if (r.guest) return;
-          var s = row(r.id, r.name);
-          s.birdies += r.totals.birdies.length;
-          s.hist.push({ eid: x.ev._id, name: x.ev.name, date: x.ev.date || '', pts: r.totals.points, net: r.totals.netToPar, pos: null, birdies: r.totals.birdies.length, pins: pinsBy[r.id] || 0, nine: r.nine });
-        });
-        x.pins.forEach(function (p) {
-          var e = x.entries.filter(function (y) { return y._id === p.entryId; })[0];
-          if (!e || e.guest) return;
-          row(p.entryId, p.name).pins++;
-        });
+        var guest = {}; x.entries.forEach(function (e) { if (e.guest) guest[e._id] = true; });
+        function add(r, ranked) {
+          var s = row(r.id, r.name), hb = holeBonus(r.totals, lp), pinN = pinsBy[r.id] || 0;
+          var place = ranked && r.prizePos <= 10 ? PLACE_PTS[r.prizePos - 1] : 0, part = ranked ? 1 : 0, ev = place + part + hb.pts + pinN * 3;
+          if (ranked) { s.played++; s.pts += r.totals.points; s.net += r.totals.netToPar; s.best = Math.min(s.best, r.prizePos); if (r.prizePos === 1) s.wins++; if (r.prizePos === 2) s.seconds++; }
+          s.birdies += hb.birdies; s.eagles += hb.eagles; s.hios += hb.hios; s.pins += pinN;
+          s.parts.place += place; s.parts.part += part; s.parts.holes += hb.pts; s.parts.pins += pinN * 3; s.season += ev;
+          s.hist.push({ eid: x.ev._id, name: x.ev.name, date: x.ev.date || '', pts: r.totals.points, net: r.totals.netToPar, pos: ranked ? r.prizePos : null,
+            birdies: hb.birdies + hb.eagles + hb.hios, pins: pinN, season: ev, nine: ranked ? null : r.nine });
+        }
+        M.prizeRanking(b).forEach(function (r) { add(r, true); });
+        b.nines.forEach(function (r) { if (!r.guest) add(r, false); });
+        // a pin won by a member who is in neither list (should not happen) still counts
+        x.pins.forEach(function (p) { if (!guest[p.entryId] && !stats[p.entryId]) { var s = row(p.entryId, p.name); s.pins++; s.parts.pins += 3; s.season += 3; } });
       });
-      Object.keys(stats).forEach(function (k) { stats[k].hist.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }); });
-      return { events: done.length, rows: Object.keys(stats).map(function (k) { return stats[k]; })
-        .sort(function (a, b) { return (b.played ? b.pts / b.played : -1) - (a.played ? a.pts / a.played : -1) || a.name.localeCompare(b.name); }) };
+      var rows = Object.keys(stats).map(function (k) { var s = stats[k]; s.hist.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }); return s; })
+        .sort(function (a, b) { return b.season - a.season || b.played - a.played || (b.played ? b.pts / b.played : 0) - (a.played ? a.pts / a.played : 0) || a.name.localeCompare(b.name); });
+      var pos = 0, prev = null;
+      rows.forEach(function (r, i) { if (!prev || r.season !== prev.season) pos = i + 1; r.rank = pos; prev = r; });
+      return { events: done.length, list: done, rows: rows };
     });
   };
   window.PMModel = M;

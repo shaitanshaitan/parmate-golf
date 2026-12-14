@@ -172,3 +172,19 @@ select.hi{border-color:var(--gold);background:#fdf8e3}
 .addrow select{width:100%}
 @media (max-width:640px){.addrow{grid-template-columns:1fr}}
 select{min-height:44px}
+/* steps: closed, flights pencil, season page */
+.steps .step.closed{background:#eef1ec;color:var(--muted);cursor:not-allowed}
+.flight .pencil{background:none;border:none;color:var(--brand);width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border-radius:8px}
+.flight .pencil:hover{background:rgba(26,107,60,.1)}
+.podium-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.pod{position:relative;display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.pod1{background:var(--deep);color:#fff;border:none}.pod1 .muted{color:rgba(255,255,255,.8)}
+.pod-rank{position:absolute;top:-10px;left:14px;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:700 13px Inter,sans-serif;color:var(--ink2);box-shadow:0 2px 6px rgba(0,0,0,.15)}
+.pod-name{font:600 17px Inter,sans-serif}
+.pod-pts{margin-left:auto;text-align:right;display:flex;flex-direction:column}.pod-pts b{font:700 28px Inter,sans-serif;line-height:1}.pod-pts span{font-size:12px;opacity:.8}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted)}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.ptsbar{display:flex;align-items:center;gap:10px}.ptsbar b{min-width:28px;font:700 16px Inter,sans-serif}
+.ptsbar .stack{flex:1;display:flex;height:10px;background:var(--wash2);border-radius:999px;overflow:hidden}.ptsbar .stack i{display:block;height:100%}
+.stat span.small{display:block;margin-top:2px}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tile{background:var(--wash);border-radius:12px;padding:10px 12px}.tile span{display:block;font-size:12px;color:var(--muted)}.tile b{font:700 22px Inter,sans-serif;color:var(--ink2)}

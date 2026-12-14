@@ -90,7 +90,9 @@ function png() {
   ok(true, 'Sanne approved and answers the poll');
 
   console.log('Admin: availability, pick a date, step 3');
-  await A.click('a[href="#event"]'); await A.waitForSelector('#demoPoll'); await A.click('#demoPoll');
+  await A.click('a[href="#event"]'); await A.waitForSelector('#demoPoll');
+  ok(await A.$$eval('.steps li', l => l.map(x => x.innerText).join('|')) === '1 Setup|2 Dates|3 Registration · closed', 'event has three steps; registration closed until a date is picked');
+  await A.click('#demoPoll');
   await A.waitForFunction(() => /1[0-9] of 17 answered/.test(document.body.innerText));
   await A.click('[data-pick]'); await A.waitForFunction(() => document.body.innerText.includes('Picked date'));
   ok(true, 'date picked from the poll: ' + (await A.textContent('.ok b')));
@@ -126,8 +128,18 @@ function png() {
     await A.waitForFunction(fid => window.PMAdminState.entries.find(x => x.name === 'Sanne P.').flightId === fid, fl[0]);
   }
   ok(true, 'Robbie and Sanne in the same flight');
+  await A.click('[data-edittime="f1"]'); await A.waitForSelector('#ftTime'); await A.fill('#ftTime', '10:05'); await A.click('[data-savetime="f1"]');
+  await A.waitForFunction(() => { const f = window.PMAdminState.flights.find(x => x._id === 'f1'); return f.time === '10:05' && f.customTime; });
+  ok(true, 'pencil gives flight 1 its own tee time');
+  await A.fill('#flGap', '12'); await A.press('#flGap', 'Tab');
+  await A.waitForFunction(() => window.PMAdminState.flights.find(x => x._id === 'f2').time === '10:32' && window.PMAdminState.flights.find(x => x._id === 'f1').time === '10:05');
+  ok(true, 'minutes between flights retimes the others, flight 1 keeps its own time');
   await A.click('#fPub'); await A.waitForSelector('#simReal');
-  ok(true, 'flights published');
+  await A.click('a[href="#flights"]'); await A.waitForSelector('#fUnpub'); await A.click('#fUnpub');
+  await A.waitForSelector('li.dragitem'); await A.waitForSelector('#fPub');
+  ok(await A.$('[data-moveopen]') !== null, 'unpublish brings back drag and drop and Move');
+  await A.click('#fPub'); await A.waitForSelector('#simReal');
+  ok(true, 'flights published again');
 
   console.log('Robbie keeps score for 18 holes, Sanne only the back 9');
   await P1.goto(BASE + 'play/?local=1#group'); await P1.waitForSelector('#claim'); await P1.click('#claim');
@@ -165,9 +177,12 @@ function png() {
   ok(/Hole 10 · Sanne P\./.test(res), 'Sanne can win closest to the pin on hole 10');
   ok(/Edited/.test(res), 'results show the Edited column');
   await shot(A, 'admin-results-18');
-  await A.click('a[href="#season"]'); await A.waitForFunction(() => document.body.innerText.includes('Avg points') && !document.body.innerText.includes('Loading'));
+  await A.click('a[href="#season"]'); await A.waitForFunction(() => document.body.innerText.includes('Season points rule') && document.querySelector('.podium-row'));
   const seasonTxt = await text(A);
-  ok(/Sanne P\.\s+0\s+-/.test(seasonTxt), 'season: Sanne counted for birdies and pins only (played 0)');
+  ok(/Sanne P\. 9 holes only\s+0\s+\d+/.test(seasonTxt), 'season: Sanne listed with 9-hole points only (played 0)');
+  const top = await A.evaluate(() => { const r = document.querySelector('table.season tbody tr'); return { name: r.cells[1].innerText, pts: +r.querySelector('.ptsbar b').textContent }; });
+  const winnerPts = await A.evaluate(() => 15 + 1);
+  ok(top.pts >= winnerPts, 'season points use the agreed scale (leader ' + top.name + ': ' + top.pts + ')');
   await shot(A, 'admin-season');
 
   console.log('Player: leaderboard, season, profile');

@@ -417,27 +417,29 @@
     if (!S.season) { S.season = { loading: true }; M.season(S.gid, S.course, S.events).then(function (r) { S.season = r; render(); }).catch(U.fail); }
     return S.season;
   }
+  function seasonYear(done) { var y = done.map(function (e) { return (e.date || '').slice(0, 4); }).filter(Boolean).sort().pop(); return y || new Date().getFullYear(); }
   function vSeason() {
     if (!S.me || S.me.status !== 'approved' || !S.course) return page(head('Season', '', 't'), '<div class="p-card muted">Loading…</div>');
     var r = loadSeason();
     if (r.loading) return page(head(S.group.name, 'Season ' + new Date().getFullYear(), 't', true), '<div class="p-card muted">Loading…</div>');
-    var mine = r.rows.filter(function (x) { return x.id === S.user.uid; })[0], rank = 0;
-    return page(head(S.group.name, 'Season ' + new Date().getFullYear() + ' · ' + r.events + ' event' + (r.events === 1 ? '' : 's'), 't', true),
-      (mine && mine.played ? '<div class="grid" style="grid-template-columns:repeat(3,1fr);gap:8px"><div class="stat"><span class="small muted">Avg pts</span><b>' + C.round1(mine.pts / mine.played) + '</b></div><div class="stat"><span class="small muted">Birdies</span><b>' + mine.birdies + '</b></div><div class="stat"><span class="small muted">Pin wins</span><b>' + mine.pins + '</b></div></div>' : '') +
-      '<a class="btn sec" href="#profile">My profile</a>' +
-      '<div class="p-card" style="padding:4px 0">' + (r.rows.length ? r.rows.map(function (s) {
-        var p = s.played;
-        return '<a class="lb-row' + (s.id === S.user.uid ? ' me' : '') + '" href="#profile/' + encodeURIComponent(s.id) + '" style="color:inherit;text-decoration:none"><b style="width:26px">' + (p ? ++rank : '-') + '</b><div style="flex:1"><div style="font-weight:500">' + esc(s.name) + '</div><div class="small muted">' +
-          (p ? p + ' played · best ' + U.ordinal(s.best) : '9-hole rounds only') + ' · ' + s.birdies + ' birdie' + (s.birdies === 1 ? '' : 's') + ' · ' + s.pins + ' pin' + (s.pins === 1 ? '' : 's') + '</div></div><b>' + (p ? C.round1(s.pts / p) : '') + '</b></a>';
-      }).join('') : '<p class="muted" style="padding:14px">No concluded events yet.</p>') + '</div>' +
-      '<div class="small muted">Ordered by average Stableford points. 9-hole rounds in an 18-hole event count for birdies and pin wins only.</div>');
+    var mine = r.rows.filter(function (x) { return x.id === S.user.uid; })[0], R = M.SEASON_RULE;
+    var tile = function (l, v) { return '<div class="tile"><span>' + l + '</span><b>' + v + '</b></div>'; };
+    return page(head(S.group.name, 'Season ' + seasonYear(r.list || []) + ' · after ' + r.events + ' event' + (r.events === 1 ? '' : 's'), 't', true),
+      '<section class="p-card col"><div class="row" style="justify-content:space-between"><h2 class="small muted" style="margin:0;letter-spacing:.04em;font-weight:500">YOUR SEASON</h2><a href="#profile" style="font-weight:500">My profile</a></div>' +
+      '<div class="tiles">' + tile('Rank', mine ? U.ordinal(mine.rank) : '-') + tile('Season points', mine ? mine.season : 0) + tile('Avg Stableford', mine && mine.played ? C.round1(mine.pts / mine.played) : '-') + tile('Birdies', mine ? mine.birdies + mine.eagles + mine.hios : 0) + tile('Pin wins', mine ? mine.pins : 0) + tile('Played', mine ? mine.played : 0) + '</div></section>' +
+      '<section class="p-card" style="padding:4px 0"><div class="row" style="justify-content:space-between;padding:10px 16px 6px;font-size:12px" ><span class="muted">Ranking</span><span class="muted">Season points</span></div>' +
+      (r.rows.length ? r.rows.map(function (x) {
+        return '<a class="lb-row' + (x.id === S.user.uid ? ' me' : '') + '" href="#profile/' + encodeURIComponent(x.id) + '" style="color:inherit;text-decoration:none"><b style="width:24px;color:' + (x.rank <= 3 ? 'var(--brand)' : 'var(--ink)') + '">' + x.rank + '</b>' +
+          '<span style="flex:1;min-width:0' + (x.id === S.user.uid ? ';font-weight:600' : '') + '">' + esc(x.name) + (x.id === S.user.uid ? ' · you' : '') + (x.played ? '' : ' <span class="small" style="color:var(--goldink)">9 holes</span>') + '</span><b style="font-size:17px">' + x.season + '</b></a>';
+      }).join('') : '<p class="muted" style="padding:14px">No concluded events yet.</p>') + '</section>' +
+      '<p class="small muted" style="margin:0">Places 1 to 10 earn ' + R.place.join(', ') + ' points. Everyone who plays gets ' + R.part + ' point. Birdie ' + R.birdie + ' points, eagle ' + R.eagle + ', hole in one ' + R.hio + ' (instead of eagle), closest to the pin ' + R.pin + '. Guests are not ranked.</p>');
   }
   function vProfile() {
     if (!S.me || S.me.status !== 'approved' || !S.course) return page(head('Profile', '', 'season'), '<div class="p-card muted">Loading…</div>');
     var r = loadSeason(); if (r.loading) return page(head('Profile', '', 'season'), '<div class="p-card muted">Loading…</div>');
     var id = S.route.indexOf('profile/') === 0 ? decodeURIComponent(S.route.slice(8)) : S.user.uid;
     var member = S.memberList && S.memberList.filter(function (m) { return m._id === id; })[0];
-    var s = r.rows.filter(function (x) { return x.id === id; })[0] || { name: (member && member.name) || (id === S.user.uid ? S.me.name : 'Player'), played: 0, wins: 0, seconds: 0, birdies: 0, pins: 0, pts: 0, hist: [] };
+    var s = r.rows.filter(function (x) { return x.id === id; })[0] || { name: (member && member.name) || (id === S.user.uid ? S.me.name : 'Player'), played: 0, wins: 0, seconds: 0, birdies: 0, eagles: 0, hios: 0, pins: 0, pts: 0, season: 0, hist: [] };
     var hist = s.hist.slice(-12), view = S.profileView || 'pts';
     var hcp = id === S.user.uid ? S.me.hcp : member ? member.hcp : null;
     function bars(key, color) {
@@ -459,7 +461,7 @@
     return '<div class="p-shell">' + U.testbar() + '<header class="p-head green" style="padding-bottom:18px"><div class="p-bar"><a class="p-icon" href="#season" aria-label="Back">‹</a><span class="small" style="opacity:.85">' + esc(S.group.name) + ' · player profile</span></div>' +
       '<div class="row" style="flex-wrap:nowrap;margin-top:10px">' + U.av(s.name, 56) + '<div><h1 style="margin:0">' + esc(s.name) + '</h1><div class="sub">' + (hcp != null ? 'HCP ' + hcp : '') + '</div></div></div></header>' +
       '<main class="p-main"><div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">' +
-      [['Played', s.played], ['Wins', s.wins], ['2nd places', s.seconds || 0], ['Birdies', s.birdies], ['Pin wins', s.pins], ['Avg points', avg == null ? '-' : avg]].map(function (x) { return '<div class="stat"><span class="small muted">' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div>' +
+      [['Played', s.played], ['Wins', s.wins], ['2nd places', s.seconds || 0], ['Birdies', (s.birdies || 0) + (s.eagles || 0) + (s.hios || 0)], ['Pin wins', s.pins], ['Season points', s.season || 0]].map(function (x) { return '<div class="stat"><span class="small muted">' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div>' +
       '<section class="p-card col"><div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:16px">' + (id === S.user.uid ? 'My chart' : 'Chart') + '</h2><span class="small muted">Last ' + hist.length + ' event' + (hist.length === 1 ? '' : 's') + '</span></div>' +
       '<div class="chips">' + [['pts', 'Stableford points'], ['birdies', 'Birdies'], ['pins', 'Pin wins'], ['pos', 'Wins and 2nd places']].map(function (c) { return '<button class="chip' + (view === c[0] ? ' on' : '') + '" data-pview="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       chart + (note ? '<p class="small muted" style="margin:0">' + note + '</p>' : '') + '</section>' +

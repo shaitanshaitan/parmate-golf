@@ -253,15 +253,15 @@
     if (!ev) return 0;
     return ev.status === 'draft' ? 1 : ev.status === 'poll' ? 2 : 3;
   }
+  /** The event setup has three steps. Step 3 (registration) stays closed until a date is picked. */
   function stepPills(cur) {
-    var ev = S.ev, reached = { draft: 1, poll: 2, open: 3, live: 5, done: 5 }[ev.status] || 1;
-    var names = ['Setup', 'Dates', 'Registration', 'Flights', 'Round'], links = ['#event/setup', '#event/dates', '#event/open', '#flights', '#live'];
+    var ev = S.ev, names = ['Setup', 'Dates', 'Registration'], links = ['#event/setup', '#event/dates', '#event/open'];
     return '<ol aria-label="Event steps" class="steps">' + names.map(function (n, i) {
-      var k = i + 1, done = k <= Math.max(reached, cur), here = k === cur;
-      var cls = 'step' + (done ? ' done' : '') + (here ? ' here' : '');
-      var canGo = k <= 3 || k <= reached;
-      return '<li>' + (here ? '<span class="' + cls + '" aria-current="step">' + k + ' ' + n + '</span>'
-        : canGo ? '<a class="' + cls + '" href="' + links[i] + '">' + k + ' ' + n + '</a>' : '<span class="' + cls + '">' + k + ' ' + n + '</span>') + '</li>';
+      var k = i + 1, here = k === cur, closed = k === 3 && !ev.date;
+      var cls = 'step' + (closed ? ' closed' : ' done') + (here ? ' here' : '');
+      if (here) return '<li><span class="' + cls + '" aria-current="step">' + k + ' ' + n + '</span></li>';
+      if (closed) return '<li><span class="' + cls + '" title="Pick a date in step 2 first">' + k + ' ' + n + ' · closed</span></li>';
+      return '<li><a class="' + cls + '" href="' + links[i] + '">' + k + ' ' + n + '</a></li>';
     }).join('') + '</ol>';
   }
   /** Delete a draft, or cancel an event members already know about. Live and finished rounds stay. */
@@ -401,7 +401,9 @@
         var on = mine.indexOf(d) >= 0; return '<button class="chip' + (on ? ' on' : '') + '" data-fill="' + m._id + '|' + d + '" aria-pressed="' + on + '">' + U.fmtDate(d) + '</button>'; }).join('') + '</div>';
     }).join('') + '</div>' : '';
     return evHead(2, sub) +
-      '<section class="card col"><div class="row" style="justify-content:space-between"><h2>2 Dates to propose</h2><a href="#event/open" id="skipPoll">Date already known? Skip the poll</a></div>' +
+      '<section class="card col"><div class="row" style="justify-content:space-between"><h2>2 Dates to propose</h2><button class="btn link" id="skipPoll" aria-expanded="' + !!S.skipOpen + '">Date already known? Skip the poll</button></div>' +
+      (S.skipOpen ? '<div class="ok row"><label for="skipDate" style="font-weight:500">Date of the event</label><input id="skipDate" type="date" value="' + esc(ev.date || '') + '"><button class="btn" id="skipGo">Use this date and go to registration</button>' +
+        '<span class="small muted" style="flex-basis:100%">No date poll: members get the event when you open registration in step 3.</span></div>' : '') +
       '<div class="row" style="align-items:flex-start;gap:24px">' + calendar(ev) +
       '<div class="col" style="flex:1 1 240px"><span class="small muted" style="font-weight:500">' + dates.length + ' date' + (dates.length === 1 ? '' : 's') + ' members can choose from</span>' +
       '<div class="chips">' + dates.map(function (d) { return '<span class="dchip">' + U.fmtDate(d) + '<button data-undate="' + d + '" aria-label="Remove ' + U.fmtDate(d) + '">×</button></span>'; }).join('') + '</div>' +
@@ -422,24 +424,32 @@
   }
   var WA_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg>';
 
+  /** Step 3: members register for the chosen date (I'm in / I'm not in in the Parmate app). */
   function vOpen() {
     var ev = S.ev, lp = loop(), approved = approvedMembers(), opened = ['open', 'live', 'done'].indexOf(ev.status) >= 0;
+    if (!ev.date) return evHead(3, 'Step 3 · registration is closed until a date is picked') +
+      '<section class="card col" style="align-items:flex-start"><span class="pill grey">Closed</span><h2>Registration opens for one date</h2><p style="margin:0">Pick the date in step 2: from the availability, or with "Date already known? Skip the poll". Then members can register here for that date.</p><a class="btn" href="#event/dates">Go to step 2: dates</a></section>';
     var counts = 0; S.avail.forEach(function (a) { if ((a.dates || []).indexOf(ev.date) >= 0) counts++; });
-    var sub = opened ? 'Step 3 · registration is open' + (ev.closesAt ? ' until ' + esc(ev.closesAt) : '')
-      : ev.date && (ev.pollDates || []).indexOf(ev.date) >= 0 ? 'Step 3 · date picked from the poll: ' + U.fmtDate(ev.date) + ', ' + counts + ' members can play' : 'Step 3 · fix the date and open registration';
-    return evHead(3, sub) +
-      '<section class="card col"><h2>Date and registration</h2><div class="grid">' +
-      '<div class="field"><label for="evDate">Date</label><input id="evDate" type="date" value="' + esc(ev.date || '') + '"' + (ev.status === 'live' || ev.status === 'done' ? ' disabled' : '') + '></div>' +
-      '<div class="field"><label for="evClose">Registration closes</label><input id="evClose" placeholder="e.g. Thu 14 Jan, 20:00" value="' + esc(ev.closesAt || '') + '"></div></div>' +
-      '<p class="small muted" style="margin:0">' + (ev.status === 'poll' ? 'Members who said they can play are not registered yet: everyone confirms with I\'m in or I\'m not in. ' : '') + 'No answer counts as not in.</p>' +
+    var ins = S.entries.filter(function (e) { return e.answer === 'in'; }).length, outs = S.entries.filter(function (e) { return e.answer === 'out' && !e.guest; }).length;
+    var none = Math.max(0, approved.length - S.entries.filter(function (e) { return !e.guest; }).length);
+    var state = opened ? '<span class="pill">Open</span>' : '<span class="pill gold">Ready to open</span>';
+    return evHead(3, opened ? 'Step 3 · members register for ' + U.fmtDate(ev.date) + (ev.closesAt ? ' until ' + esc(ev.closesAt) : '')
+        : 'Step 3 · members can register for ' + U.fmtDate(ev.date) + ' once you open registration' + ((ev.pollDates || []).indexOf(ev.date) >= 0 && S.avail.length ? ' · ' + counts + ' said they can play' : '')) +
+      '<section class="card col"><div class="row" style="justify-content:space-between"><h2>3 Registration</h2>' + state + '</div>' +
+      '<p style="margin:0">Members register in the Parmate app for <b>' + U.fmtDate(ev.date) + '</b> with <b>I\'m in</b> or <b>I\'m not in</b>. No answer counts as not in. Who registered shows under Players and handicaps.</p>' +
+      (opened ? '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><div class="stat"><span class="small muted">I\'m in</span><b style="color:var(--brand)">' + ins + '</b></div><div class="stat"><span class="small muted">I\'m not in</span><b>' + outs + '</b></div><div class="stat"><span class="small muted">No answer yet</span><b>' + none + '</b></div></div>' : '') +
+      '<div class="grid">' +
+      '<div class="field"><label for="evDate">Date</label><input id="evDate" type="date" value="' + esc(ev.date || '') + '"' + (opened ? ' disabled' : '') + '>' + (opened ? '<span class="small muted">Fixed: members registered for this date</span>' : '') + '</div>' +
+      '<div class="field"><label for="evClose">Registration closes</label><input id="evClose" placeholder="e.g. Thu 14 Jan, 20:00" value="' + esc(ev.closesAt || '') + '"' + (ev.status === 'live' || ev.status === 'done' ? ' disabled' : '') + '></div></div>' +
       summaryBox('Summary: what members will see', opened ? 'Registration is open' : 'Check before opening registration', [
-        ['Course and holes', loopText(ev, lp)], ['Date and start', (ev.date ? U.fmtDate(ev.date) : '(pick a date)') + ' · ' + startText(ev)],
+        ['Course and holes', loopText(ev, lp)], ['Date and start', U.fmtDate(ev.date) + ' · ' + startText(ev)],
         ['Format', formatName(ev.format) + ' · full handicap · ties: lowest handicap wins'], ['Side games', sideText(ev)], ['Handicap cap', capText(ev)],
         ['Registration', (ev.closesAt ? 'Closes ' + esc(ev.closesAt) : 'No closing time set') + ' · no answer counts as not in'], ['Sent to', 'All ' + approved.length + ' approved members, with a notification']]) + '</section>' +
       '<section class="card col"><h2>Notification</h2><div class="msgbox">' + esc(fixedMsg(ev)) + '<br><span style="color:var(--brand)">' + esc(evLink()) + '</span></div>' +
       '<div class="row" style="justify-content:flex-end">' + (opened ? '' : '<button class="btn sec" id="evSave3">Save draft</button>') +
-      '<button class="btn sec" id="evWa3"' + (ev.date ? '' : ' disabled') + '>' + WA_ICON + 'Share on WhatsApp</button>' +
-      (opened ? '<a class="btn" href="#players">Go to players</a>' : '<button class="btn" id="evOpen">Open registration and notify</button>') + '</div></section>';
+      '<button class="btn sec" id="evWa3">' + WA_ICON + 'Share on WhatsApp</button>' +
+      (opened ? '' : '<button class="btn" id="evOpen">Open registration and notify</button>') + '</div></section>' +
+      (opened ? '<div class="row" style="justify-content:flex-end"><a class="btn" href="#players">Go to players</a></div>' : '');
   }
 
   function bindEvent() {
@@ -509,6 +519,12 @@
     };
     if ($('#evCopy')) $('#evCopy').onclick = function () { copyText(evLink(), 'Link copied'); };
     document.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () { upd({ date: b.dataset.pick }, 'Picked ' + U.fmtDate(b.dataset.pick)); }; });
+    if ($('#skipPoll')) $('#skipPoll').onclick = function () { S.skipOpen = !S.skipOpen; render(); };
+    if ($('#skipGo')) $('#skipGo').onclick = function () {
+      var d = $('#skipDate').value; if (!d) return U.toast('Pick the date first', true);
+      var l = (ev.pollDates || []).indexOf(d) >= 0 ? ev.pollDates : (ev.pollDates || []).concat([d]).sort();
+      M.updateEvent(gid, eid, { date: d, pollDates: l }).then(function () { S.skipOpen = false; cleanAll(); go('event/open'); }).catch(U.fail);
+    };
     if ($('#fillBtn')) $('#fillBtn').onclick = function () { S.fillOpen = !S.fillOpen; render(); };
     document.querySelectorAll('[data-fill]').forEach(function (b) { b.onclick = function () {
       var p = b.dataset.fill.split('|'), m = S.members.filter(function (x) { return x._id === p[0]; })[0];
@@ -599,13 +615,18 @@
     var ev = S.ev; if (!ev || ev.status === 'draft' || ev.status === 'poll') return notOpenYet('Flights');
     var ins = S.entries.filter(function (e) { return e.answer === 'in'; });
     var byId = {}; S.entries.forEach(function (e) { byId[e._id] = e; });
-    var editable = ev.status !== 'live' && ev.status !== 'done';
+    var editable = ev.status === 'open';
+    var anyScores = S.scores.some(function (sc) { return Object.keys(sc.h || {}).length; });
     var cards = S.flights.map(function (f) {
-      return '<section class="flight" data-fid="' + f._id + '" aria-label="Flight ' + f.no + '"><header><b style="font:700 18px Inter,sans-serif">' + esc(f.time) + '</b><span class="small">Flight ' + f.no + ' · hole ' + f.startHole + ' · ' + f.entryIds.length + '</span></header><ul>' +
+      var editing = editable && S.editTime === f._id;
+      return '<section class="flight" data-fid="' + f._id + '" aria-label="Flight ' + f.no + '"><header>' +
+        (editing ? '<span class="row" style="gap:6px;flex-wrap:nowrap"><input id="ftTime" type="time" value="' + esc(f.time) + '" aria-label="Tee time of flight ' + f.no + '" style="min-height:36px;padding:4px 8px;width:110px"><button class="btn" style="min-height:36px;padding:4px 10px" data-savetime="' + f._id + '">Save</button></span>'
+          : '<span class="row" style="gap:2px;flex-wrap:nowrap"><b style="font:700 18px Inter,sans-serif">' + esc(f.time) + '</b>' + (editable ? '<button class="pencil" data-edittime="' + f._id + '" aria-label="Edit tee time of flight ' + f.no + '"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>' : '') + '</span>') +
+        '<span class="small">Flight ' + f.no + ' · hole ' + f.startHole + (f.customTime ? ' · own time' : '') + '</span></header><ul>' +
         f.entryIds.map(function (id) {
           var e = byId[id] || { name: id, hcp: '' };
           var open = editable && S.moveOpen === id;
-          return '<li data-eid="' + id + '"' + (editable ? ' class="dragitem"' : '') + '>' + (editable ? '<span class="grip" aria-hidden="true">⋮⋮</span>' : '') +
+          return '<li data-eid="' + id + '"' + (editable ? ' class="dragitem"' : '') + '><span class="grip" aria-hidden="true">⋮⋮</span>' +
             '<span style="flex:1;min-width:0">' + esc(e.name) + (e.guest ? ' <span class="small muted">guest</span>' : '') + '</span>' +
             '<span class="small muted">' + (typeof e.hcp === 'number' ? e.hcp.toFixed(1) : esc(e.hcp)) + ' · ' + teeShort(e) + (e.nine ? ' · ' + (e.nine === 'back' ? 'back 9 from hole 10' : 'front 9') : '') + '</span>' +
             (editable ? '<button class="movebtn" data-moveopen="' + id + '" aria-expanded="' + open + '" aria-label="Move ' + esc(e.name) + ' to another flight">Move</button>' : '') + '</li>' +
@@ -615,15 +636,21 @@
             }).join('') + '</li>' : '');
         }).join('') + '</ul><div class="small muted" style="padding:0 16px 12px">' + (f.scorerName ? 'Scorer: ' + esc(f.scorerName) : 'No scorer yet: a player offers in the app') + '</div></section>';
     }).join('');
-    return shell('<div class="m-head"><div><h1>Flights</h1><p class="muted" style="margin:6px 0 0">' + ins.length + ' players · ' +
-      (S.flights.length ? (ev.flightsPublished ? 'published' : 'drawn at random · drag a name to move it · not yet published') : 'not drawn yet') + '</p></div>' +
-      '<div class="row">' + (!editable ? '<span class="pill">Published, round live</span>' :
-        '<div class="field"><label for="fSize">Players per flight</label><select id="fSize">' + [2, 3, 4, 5].map(function (n) { return '<option' + (n === (ev.flightSize || 4) ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div>' +
+    var sub = ins.length + ' players · ' + (!S.flights.length ? 'not drawn yet' : ev.flightsPublished ? 'published' + (ev.status === 'live' ? ', round live' : '') : 'drawn at random · drag a name to move it · not yet published');
+    var controls = editable
+      ? '<div class="field"><label for="flFirst">First tee</label><input id="flFirst" type="time" value="' + esc(ev.firstTee) + '" style="width:120px"></div>' +
+        '<div class="field"><label for="flGap">Minutes between</label><input id="flGap" type="number" min="1" max="30" step="1" inputmode="numeric" value="' + (ev.interval || 10) + '" style="width:100px"></div>' +
+        '<div class="field"><label for="fSize">Players per flight</label><select id="fSize">' + [2, 3, 4].map(function (n) { return '<option' + (n === Math.min(4, ev.flightSize || 4) ? ' selected' : '') + '>' + n + '</option>'; }).join('') + '</select></div>' +
         '<button class="btn sec" id="fDraw" style="align-self:flex-end">' + (S.flights.length ? 'Draw again' : 'Draw random flights') + '</button>' +
-        (S.flights.length ? '<button class="btn" id="fPub" style="align-self:flex-end">Publish flights</button>' : '')) + '</div></div>' +
+        (S.flights.length ? '<button class="btn" id="fPub" style="align-self:flex-end">Publish flights</button>' : '')
+      : ev.status === 'live' ? '<span class="pill" style="align-self:center">Published</span><button class="btn sec" id="fUnpub">Unpublish flights</button>' : '<span class="pill grey">Round concluded</span>';
+    return shell('<div class="m-head"><div><h1>Flights</h1><p class="muted" style="margin:6px 0 0">' + sub + '</p></div><div class="row" style="align-items:flex-end">' + controls + '</div></div>' +
+      (editable && S.flights.length ? '<div class="note">Drag a name onto another flight, or use Move. Publishing sends every player a notification with their tee time, locks the handicaps and starts the round.</div>' : '') +
+      (ev.status === 'live' ? '<div class="note">Flights are published and the round is live, so they can\'t be changed. Need a last change? Unpublish the flights, change players or flights, then publish again.' + (anyScores ? ' Scores already entered stay.' : '') + '</div>' : '') +
       (S.flights.length ? '' : '<div class="note">Flights are drawn at random from the players who are in. Afterwards you can drag a name to another flight.</div>') +
-      (editable && S.flights.length ? '<div class="note">Drag a name onto another flight, or use Move. Publishing locks the handicaps, starts the round and shows every player their flight.</div>' : '') +
-      '<div class="grid">' + cards + '</div>');
+      '<div class="grid">' + cards + '</div>' +
+      (S.flights.length ? '<p class="muted small" style="margin:0">Tee times fill in from the first tee and the minutes between flights. Use the pencil to give one flight a different time; the other flights keep theirs.</p>' +
+        '<p class="muted small" style="margin:0">No scorer is set here: on the day, a player in each flight offers to score in the app, and any flight member can take over.</p>' : ''));
   }
   function moveEntry(entryId, toFid) {
     var to = S.flights.filter(function (f) { return f._id === toFid; })[0], from = S.flights.filter(function (f) { return f.entryIds.indexOf(entryId) >= 0; })[0];
@@ -679,6 +706,25 @@
     });
     document.querySelectorAll('[data-moveopen]').forEach(function (b) { b.onclick = function () { S.moveOpen = S.moveOpen === b.dataset.moveopen ? null : b.dataset.moveopen; render(); }; });
     document.querySelectorAll('[data-moveto]').forEach(function (b) { b.onclick = function () { moveEntry(b.dataset.mid, b.dataset.moveto); }; });
+    if ($('#flFirst')) $('#flFirst').onchange = function () {
+      var v = this.value; if (!v) return;
+      M.updateEvent(gid, S.ev._id, { firstTee: v }).then(function () { return M.retime(gid, Object.assign({}, S.ev, { firstTee: v }), S.flights); }).then(function () { clean('flFirst'); U.toast('Tee times updated'); }).catch(U.fail);
+    };
+    if ($('#flGap')) $('#flGap').onchange = function () {
+      var v = +this.value; if (!v || v < 1) return U.toast('Fill in the minutes between flights', true);
+      M.updateEvent(gid, S.ev._id, { interval: v }).then(function () { return M.retime(gid, Object.assign({}, S.ev, { interval: v }), S.flights); }).then(function () { clean('flGap'); U.toast('Tee times updated'); }).catch(U.fail);
+    };
+    document.querySelectorAll('[data-edittime]').forEach(function (b) { b.onclick = function () { S.editTime = b.dataset.edittime; render(); setTimeout(function () { var i = $('#ftTime'); if (i) i.focus(); }, 30); }; });
+    document.querySelectorAll('[data-savetime]').forEach(function (b) { b.onclick = function () {
+      var v = $('#ftTime').value; if (!v) return;
+      M.setFlightTime(gid, S.ev._id, b.dataset.savetime, v).then(function () { S.editTime = null; clean('ftTime'); U.toast('Tee time changed'); }).catch(U.fail);
+    }; });
+    if ($('#fUnpub')) $('#fUnpub').onclick = function () {
+      var n = S.scores.filter(function (sc) { return Object.keys(sc.h || {}).length; }).length;
+      if (!confirm('Unpublish the flights? The round stops being live until you publish again.' + (n ? ' Scores already entered stay.' : ''))) return;
+      M.unpublishFlights(gid, S.ev._id).then(function () { return M.feed(gid, S.ev._id, 'info', 'Flights are being changed. You get a new notification when they are published again.'); })
+        .then(function () { U.toast('Flights unpublished: you can change them now'); }).catch(U.fail);
+    };
     if ($('#fPub')) $('#fPub').onclick = function () {
       M.publishFlights(gid, S.ev._id).then(function () { return M.feed(gid, S.ev._id, 'info', 'Flights published. Good luck!'); })
         .then(function () { U.toast('Flights published'); go('live'); }).catch(U.fail);
@@ -744,7 +790,12 @@
       S.scores.forEach(function (s) { if (demoIds[s._id]) done = Math.max(done, Object.keys(s.h || {}).length); }); SEED.playOtherFlights(S.gid, S.ev, lp, S.entries, S.flights, Math.min(lp.holes, done + 3)).catch(U.fail); };
     if ($('#simReal')) $('#simReal').onclick = function () {
       if (!confirm('Test only: fill every empty hole in every flight, including flights with real players? Scores already entered stay. The round then concludes and Results and Season fill up.')) return;
-      SEED.playOtherFlights(S.gid, S.ev, loop(), S.entries, S.flights, null, { includeReal: true, scores: S.scores }).catch(U.fail);
+      var btn = this, ev = S.ev; btn.disabled = true; btn.textContent = 'Filling in scores…';
+      // One click: fill the empty holes, then finish every flight and conclude, without waiting for live updates.
+      SEED.playOtherFlights(S.gid, ev, loop(), S.entries, S.flights, null, { includeReal: true, scores: S.scores })
+        .then(function () { return M.finishAll(S.gid, ev._id, S.flights); })
+        .then(function () { U.toast('All flights finished: the round is concluded'); go('results'); })
+        .catch(function (e) { btn.disabled = false; btn.textContent = 'Test: finish all flights'; U.fail(e); });
     };
     if ($('#simAll')) $('#simAll').onclick = function () { SEED.playOtherFlights(S.gid, S.ev, loop(), S.entries, S.flights).catch(U.fail); };
   }
@@ -786,20 +837,55 @@
 
   /* ───────── A7 season, A8 settings ───────── */
   var seasonCache = null;
+  var PARTS = [['place', 'Place', 'var(--brand)'], ['part', 'Taking part', '#8fbfa0'], ['holes', 'Birdies and eagles', 'var(--gold)'], ['pins', 'Closest to the pin', '#2563eb']];
+  function seasonYear(done) { var y = done.map(function (e) { return (e.date || '').slice(0, 4); }).filter(Boolean).sort().pop(); return y || new Date().getFullYear(); }
   function vSeason() {
     if (!S.course) return shell('<p class="muted">Loading…</p>');
     var done = S.events.filter(function (e) { return e.status === 'done'; });
     var key = done.map(function (e) { return e._id + e.concludedAt; }).join();
     if (!seasonCache || seasonCache.key !== key) {
-      seasonCache = { key: key, rows: null };
-      M.season(S.gid, S.course, S.events).then(function (r) { seasonCache.rows = r.rows; render(); }).catch(U.fail);
+      seasonCache = { key: key, r: null };
+      M.season(S.gid, S.course, S.events).then(function (r) { seasonCache.r = r; render(); }).catch(U.fail);
     }
-    var rows = seasonCache.rows, rank = 0;
-    return shell('<div class="m-head"><div><h1>Season ' + new Date().getFullYear() + '</h1><p class="muted" style="margin:6px 0 0">After ' + done.length + ' concluded event' + (done.length === 1 ? '' : 's') + ' · guests are not ranked</p></div></div>' +
-      '<div class="note">Season points per finishing place are still to be decided. For now players are ordered by average Stableford points. 9-hole rounds in an 18-hole event count for birdies and pin wins only.</div>' +
-      (rows ? '<section class="card" style="padding:8px"><div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:6%">#</th><th scope="col" style="width:26%">Player</th><th scope="col" style="width:10%">Played</th><th scope="col" style="width:12%">Best finish</th><th scope="col" style="width:14%">Avg points</th><th scope="col" style="width:12%">Avg net</th><th scope="col" style="width:10%">Birdies</th><th scope="col" style="width:10%">Pin wins</th></tr></thead><tbody>' +
-        rows.map(function (s) { var p = s.played; return '<tr><td>' + (p ? ++rank : '-') + '</td><th scope="row" style="font-weight:500">' + esc(s.name) + '</th><td>' + p + '</td><td>' + (p ? U.ordinal(s.best) : '-') + '</td><td>' + (p ? C.round1(s.pts / p) : '-') + '</td><td>' + (p ? C.round1(s.net / p) : '-') + '</td><td>' + s.birdies + '</td><td>' + s.pins + '</td></tr>'; }).join('') +
-        '</tbody></table></div></section>' : '<p class="muted">Loading…</p>'));
+    var r = seasonCache.r, year = seasonYear(done), R = M.SEASON_RULE;
+    var headHtml = '<div class="m-head"><div><h1>Season ' + year + '</h1><p class="muted" style="margin:6px 0 0">After ' + done.length + ' concluded event' + (done.length === 1 ? '' : 's') + ' · ranked by season points · guests are not ranked</p></div></div>';
+    if (!r) return shell(headHtml + '<p class="muted">Loading…</p>');
+    var rows = r.rows, max = Math.max.apply(null, rows.map(function (x) { return x.season; }).concat([1]));
+    var medal = ['#e1c245', '#c9d1cc', '#d9a77a'];
+    var podium = rows.slice(0, 3).map(function (x, i) {
+      return '<div class="pod pod' + (i + 1) + '"><span class="pod-rank" style="background:' + medal[i] + '">' + (i + 1) + '</span>' + U.av(x.name, 48) +
+        '<div><div class="pod-name">' + esc(x.name) + '</div><div class="small muted">' + x.played + ' played · ' + x.wins + ' win' + (x.wins === 1 ? '' : 's') + '</div></div><div class="pod-pts"><b>' + x.season + '</b><span>points</span></div></div>';
+    }).join('');
+    function leader(label, val, fmt) {
+      var best = rows.filter(function (x) { return val(x) > 0; }).sort(function (a, b) { return val(b) - val(a); })[0];
+      return '<div class="stat"><span class="small muted">' + label + '</span><b>' + (best ? fmt(best) : '-') + '</b><span class="small">' + (best ? esc(best.name) : 'nobody yet') + '</span></div>';
+    }
+    var leaders = '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr))">' +
+      leader('Most birdies', function (x) { return x.birdies + x.eagles; }, function (x) { return x.birdies + x.eagles; }) +
+      leader('Most pin wins', function (x) { return x.pins; }, function (x) { return x.pins; }) +
+      leader('Best average Stableford', function (x) { return x.played ? x.pts / x.played : 0; }, function (x) { return C.round1(x.pts / x.played); }) +
+      leader('Most wins', function (x) { return x.wins; }, function (x) { return x.wins; }) + '</div>';
+    var table = '<section class="card" style="padding:14px 8px 8px"><div class="row" style="justify-content:space-between;padding:0 10px 8px"><h2>Ranking</h2><div class="legend">' +
+      PARTS.map(function (p) { return '<span><i style="background:' + p[2] + '"></i>' + p[1] + '</span>'; }).join('') + '</div></div>' +
+      '<div class="scroll"><table class="t season"><thead><tr><th scope="col" style="width:6%">Pos</th><th scope="col" style="width:20%">Player</th><th scope="col" style="width:8%">Played</th><th scope="col" style="width:28%">Season points</th><th scope="col" style="width:10%">Avg Stableford</th><th scope="col" style="width:9%">Avg net</th><th scope="col" style="width:9%">Birdies</th><th scope="col" style="width:10%">Pin wins</th></tr></thead><tbody>' +
+      rows.map(function (x) {
+        var p = x.played, bar = PARTS.map(function (q) { var v = x.parts[q[0]]; return v ? '<i style="width:' + (v / max * 100) + '%;background:' + q[2] + '" title="' + q[1] + ': ' + v + '"></i>' : ''; }).join('');
+        return '<tr><td style="font-weight:700;color:' + (x.rank <= 3 ? 'var(--brand)' : 'inherit') + '">' + x.rank + '</td><th scope="row" style="font-weight:500">' + esc(x.name) + (p ? '' : ' <span class="small" style="color:var(--goldink);font-weight:400">9 holes only</span>') + '</th><td>' + p + '</td>' +
+          '<td><div class="ptsbar"><b>' + x.season + '</b><span class="stack" role="img" aria-label="' + PARTS.map(function (q) { return q[1] + ' ' + x.parts[q[0]]; }).join(', ') + '">' + bar + '</span></div></td>' +
+          '<td>' + (p ? C.round1(x.pts / p) : '-') + '</td><td>' + (p ? C.fmtToPar(Math.round(x.net / p)) : '-') + '</td><td>' + (x.birdies + x.eagles + x.hios) + '</td><td>' + x.pins + '</td></tr>';
+      }).join('') + '</tbody></table></div>' + (rows.length ? '' : '<p class="muted" style="padding:0 12px">No concluded events yet.</p>') + '</section>';
+    var rule = '<section class="card col" style="gap:4px"><h2 style="margin-bottom:6px">Season points rule</h2>' +
+      [['Places 1 to 10', R.place.join(', ')], ['Taking part', R.part], ['Birdie · eagle', R.birdie + ' · ' + R.eagle], ['Hole in one (instead of eagle)', R.hio], ['Closest to the pin', R.pin]].map(function (x, i, a) {
+        return '<div class="row" style="justify-content:space-between;flex-wrap:nowrap;padding:7px 0;' + (i < a.length - 1 ? 'border-bottom:1px solid var(--line)' : '') + '"><span>' + x[0] + '</span><b style="font-weight:500;text-align:right">' + x[1] + '</b></div>'; }).join('') +
+      '<p class="small muted" style="margin:6px 0 0">Guests are skipped, so members move up a place. 9-hole rounds in an 18-hole event earn birdie, eagle and pin points only.</p></section>';
+    var evs = S.events.filter(function (e) { return e.status !== 'cancelled'; }).slice().reverse();
+    var evList = '<section class="card col" style="gap:4px"><h2 style="margin-bottom:6px">Events this season</h2>' + (evs.length ? evs.map(function (e, i, a) {
+      return '<div class="row" style="justify-content:space-between;flex-wrap:nowrap;padding:7px 0;' + (i < a.length - 1 ? 'border-bottom:1px solid var(--line)' : '') + '"><span>' + esc(e.name) + (e.date ? ' · ' + U.fmtDate(e.date) : '') + '</span>' +
+        (e.status === 'done' ? '<button class="btn link" data-results="' + e._id + '">Results</button>' : '<span class="small muted">' + STATUS_LABEL[e.status] + '</span>') + '</div>'; }).join('') : '<p class="muted" style="margin:0">No events yet.</p>') + '</section>';
+    return shell(headHtml + (rows.length ? '<div class="podium-row">' + podium + '</div>' + leaders : '') + table + '<div class="grid">' + rule + evList + '</div>');
+  }
+  function bindSeason() {
+    document.querySelectorAll('[data-results]').forEach(function (b) { b.onclick = function () { selectEvent(b.dataset.results); go('results'); }; });
   }
   function vSettings() {
     var g = S.group; if (!g) return shell('');
@@ -864,7 +950,7 @@
 
   /* ───────── render ───────── */
   var VIEWS = { home: [vHome, bindHome], members: [vMembers, bindMembers], event: [vEvent, bindEvent], 'event/setup': [vEvent, bindEvent], 'event/dates': [vEvent, bindEvent], 'event/open': [vEvent, bindEvent], 'event/new': [vEvent, bindEvent],
-    players: [vPlayers, bindPlayers], flights: [vFlights, bindFlights], live: [vLive, bindLive], results: [vResults, bindResults], season: [vSeason, function () {}], settings: [vSettings, bindSettings] };
+    players: [vPlayers, bindPlayers], flights: [vFlights, bindFlights], live: [vLive, bindLive], results: [vResults, bindResults], season: [vSeason, bindSeason], settings: [vSettings, bindSettings] };
   /* Fields someone is typing in keep their text across live re-renders until saved. */
   var dirty = {};
   document.addEventListener('input', function (e) { var t = e.target; if (t && t.id && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'checkbox' && t.type !== 'file') dirty[t.id] = t.value; }, true);
