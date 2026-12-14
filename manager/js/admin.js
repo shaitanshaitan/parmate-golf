@@ -5,7 +5,7 @@
   var esc = U.esc, $ = function (s) { return document.querySelector(s); };
   var S = { user: null, groups: [], gid: null, group: null, members: [], events: [], templates: [], ev: null, entries: [], avail: [], flights: [],
     scores: [], pins: [], feed: [], course: null, evCourse: null, courseList: [], fmt: null, unsubG: [], unsubE: [], route: 'home',
-    calMonth: null, fillOpen: false, memberSearch: '' };
+    calMonth: null, memberSearch: '' };
 
   /* ───────── data wiring ───────── */
   function clear(list) { list.forEach(function (u) { try { u(); } catch (e) {} }); list.length = 0; }
@@ -80,7 +80,7 @@
 
   /* ───────── routing ───────── */
   function go(r) { if (location.hash !== '#' + r) location.hash = r; else { S.route = r; render(); } }
-  window.addEventListener('hashchange', function () { S.route = location.hash.slice(1) || 'home'; S.fillOpen = false; render(); });
+  window.addEventListener('hashchange', function () { S.route = location.hash.slice(1) || 'home'; render(); });
 
   var NAV = [['home', 'Group home'], ['event', 'Event: dates and setup'], ['players', 'Players and handicaps'], ['flights', 'Flights'],
     ['live', 'Live round'], ['results', 'Results'], ['season', 'Season statistics'], ['settings', 'Group settings']];
@@ -189,9 +189,9 @@
       }).join('') : '<p class="muted small" style="margin:0">No open requests. Players join with the code under Menu › Tournaments.</p>') + '</section></div>' +
       '<section class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2>Members</h2><span class="muted small">' + approved.length + ' approved</span></div>' +
       '<div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:46%">Member</th><th scope="col" style="width:18%">HCP</th><th scope="col" style="width:18%">Gender</th><th scope="col" style="width:18%">Account</th></tr></thead><tbody>' +
-      preview.map(function (m) { return '<tr><th scope="row" style="font-weight:500">' + esc(m.name) + '</th><td>' + m.hcp + '</td><td>' + (m.gender === 'F' ? 'Woman' : 'Man') + '</td><td class="muted">' + (m.uid ? 'Parmate app' : 'no app') + '</td></tr>'; }).join('') +
+      preview.map(function (m) { return '<tr><th scope="row" style="font-weight:500">' + esc(m.name) + '</th><td>' + m.hcp + '</td><td>' + (m.gender === 'F' ? 'Woman' : 'Man') + '</td><td class="muted">' + (m.uid ? 'Parmate app' : 'demo data') + '</td></tr>'; }).join('') +
       '</tbody></table></div><a href="#members" style="display:inline-block;margin-top:12px;font-weight:500">All members (' + approved.length + ')</a>' +
-      '<div class="row" style="margin-top:12px"><input id="amN" placeholder="Name" style="flex:1;min-width:140px"><input id="amH" placeholder="HCP" style="width:90px"><select id="amG"><option value="M">Man</option><option value="F">Woman</option></select><button class="btn sec" id="amGo">Add member without app</button></div></section>');
+      '<p class="small muted" style="margin:12px 0 0">Members join only through the Parmate app with the group code, and you approve them. That way every member has their own account and no one is added twice. A guest who plays one event without competing: add them on the Players page of that event.</p></section>');
   }
   function bindHome() {
     document.querySelectorAll('[data-approve]').forEach(function (b) { b.onclick = function () { M.setMemberStatus(S.gid, b.dataset.approve, 'approved').then(function () { U.toast('Approved'); }).catch(U.fail); }; });
@@ -199,10 +199,6 @@
     if ($('#newCode')) $('#newCode').onclick = function () { if (confirm('Make a new group code? The old code stops working; approved members stay in.')) M.newCode(S.gid, S.group).then(function (c) { U.toast('New code ' + c); }).catch(U.fail); };
     if ($('#copyMsg')) $('#copyMsg').onclick = function () {
       copyText('Join ' + S.group.name + ' in Parmate: open play.parmate.golf, go to Menu › Tournaments and enter code ' + S.group.code + '.', 'Invite copied');
-    };
-    if ($('#amGo')) $('#amGo').onclick = function () {
-      var n = $('#amN').value.trim(), h = parseFloat($('#amH').value.replace(',', '.')); if (!n || isNaN(h)) return U.toast('Fill in name and handicap', true);
-      M.addMember(S.gid, { name: n, hcp: h, gender: $('#amG').value }).then(function () { U.toast('Member added'); clean('amN', 'amH'); }).catch(U.fail);
     };
   }
 
@@ -382,7 +378,7 @@
       '<p class="small muted" style="margin:0">Click a date to add it, click again to remove it.</p></div>';
   }
   function vDates() {
-    var ev = S.ev, approved = approvedMembers(), noApp = approved.filter(function (m) { return !m.uid; });
+    var ev = S.ev, approved = approvedMembers();
     var counts = {}; S.avail.forEach(function (a) { (a.dates || []).forEach(function (d) { counts[d] = (counts[d] || 0) + 1; }); });
     var dates = (ev.pollDates || []).slice().sort();
     var best = dates.slice().sort(function (a, b) { return (counts[b] || 0) - (counts[a] || 0) || (a < b ? -1 : 1); })[0];
@@ -395,11 +391,6 @@
         '<td><div class="bar"><i style="width:' + Math.round(n / Math.max(1, approved.length) * 100) + '%;' + (d === best && n ? '' : 'background:#8fbfa0') + '"></i></div></td>' +
         '<td>' + (picked ? '<span class="pill" style="font-size:14px;padding:8px 12px">✓ Picked</span>' : '<button class="btn sec" style="min-height:36px;padding:6px 12px" data-pick="' + d + '"' + (sent ? '' : ' disabled title="Send the invitation first"') + '>' + (ev.date ? 'Pick instead' : 'Pick') + '</button>') + '</td></tr>';
     }).join('');
-    var fill = S.fillOpen ? '<div class="col" style="gap:8px">' + noApp.map(function (m) {
-      var a = S.avail.filter(function (x) { return x._id === m._id; })[0], mine = (a && a.dates) || [];
-      return '<div class="row" style="gap:8px"><b style="font-weight:500;min-width:120px">' + esc(m.name) + '</b>' + dates.map(function (d) {
-        var on = mine.indexOf(d) >= 0; return '<button class="chip' + (on ? ' on' : '') + '" data-fill="' + m._id + '|' + d + '" aria-pressed="' + on + '">' + U.fmtDate(d) + '</button>'; }).join('') + '</div>';
-    }).join('') + '</div>' : '';
     return evHead(2, sub) +
       '<section class="card col"><div class="row" style="justify-content:space-between"><h2>2 Dates to propose</h2><button class="btn link" id="skipPoll" aria-expanded="' + !!S.skipOpen + '">Date already known? Skip the poll</button></div>' +
       (S.skipOpen ? '<div class="ok row"><label for="skipDate" style="font-weight:500">Date of the event</label><input id="skipDate" type="date" value="' + esc(ev.date || '') + '"><button class="btn" id="skipGo">Use this date and go to registration</button>' +
@@ -418,9 +409,9 @@
       (ev.date ? '<div class="ok row" style="justify-content:space-between"><span>Picked date: <b>' + U.fmtDate(ev.date) + '</b> · ' + (counts[ev.date] || 0) + ' members can play. Pick another date below to change it.</span><a class="btn" href="#event/open">Continue to step 3</a></div>' : '') +
       (dates.length ? '<div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:26%">Date</th><th scope="col" style="width:14%">Can play</th><th scope="col" style="width:38%">Of ' + approved.length + ' members</th><th scope="col" style="width:22%"><br></th></tr></thead><tbody>' + availRows + '</tbody></table></div>'
         : '<p class="muted" style="margin:0">Add dates in the calendar above.</p>') +
-      '<div class="row" style="justify-content:space-between"><p class="small muted" style="margin:0">' + (noApp.length ? noApp.length + ' member' + (noApp.length === 1 ? ' has' : 's have') + ' no Parmate app' + (noApp.length <= 3 ? ': ' + noApp.map(function (m) { return esc(m.name); }).join(', ') : '') + '.' : 'Every member has the Parmate app.') + '</p>' +
+      '<div class="row" style="justify-content:space-between"><p class="small muted" style="margin:0">Members answer the poll in the Parmate app.</p>' +
       '<div class="row">' + (S.members.some(function (m) { return m.demo; }) && sent ? '<button class="btn gold" id="demoPoll">Test: demo members answer</button>' : '') +
-      (noApp.length && sent ? '<button class="btn sec" id="fillBtn" aria-expanded="' + S.fillOpen + '">' + (S.fillOpen ? 'Done filling in' : 'Fill in for members without the app') + '</button>' : '') + '</div></div>' + fill + '</section>';
+      '</div></div></section>';
   }
   var WA_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg>';
 
@@ -525,13 +516,6 @@
       var l = (ev.pollDates || []).indexOf(d) >= 0 ? ev.pollDates : (ev.pollDates || []).concat([d]).sort();
       M.updateEvent(gid, eid, { date: d, pollDates: l }).then(function () { S.skipOpen = false; cleanAll(); go('event/open'); }).catch(U.fail);
     };
-    if ($('#fillBtn')) $('#fillBtn').onclick = function () { S.fillOpen = !S.fillOpen; render(); };
-    document.querySelectorAll('[data-fill]').forEach(function (b) { b.onclick = function () {
-      var p = b.dataset.fill.split('|'), m = S.members.filter(function (x) { return x._id === p[0]; })[0];
-      var a = S.avail.filter(function (x) { return x._id === m._id; })[0], l = ((a && a.dates) || []).slice(), i = l.indexOf(p[1]);
-      if (i >= 0) l.splice(i, 1); else l.push(p[1]);
-      M.setAvailability(gid, eid, m._id, m.name, l.sort()).catch(U.fail);
-    }; });
     if ($('#demoPoll')) $('#demoPoll').onclick = function () { SEED.demoPoll(gid, ev, S.members).then(function () { U.toast('Demo members answered the poll'); }).catch(U.fail); };
     // step 3
     function collect3() { return { date: $('#evDate').value, closesAt: $('#evClose').value.trim() }; }
@@ -591,7 +575,7 @@
       (is18 ? '<section class="note col" style="gap:6px"><b>Playing 9 holes in an 18-hole event</b><span>Front 9 or Back 9 gives the WHS 9-hole playing handicap on the player\'s own tee: half the index, rounded to one decimal. Strokes go to the hardest of their 9 holes by the 18-hole stroke index.</span>' +
         '<span>9-hole players appear in their own list, not ranked: they can\'t finish 1st or 2nd. They do play for closest to the pin and the birdie prize on their holes. A Back 9 player joins their flight at hole 10.</span></section>' : '') +
       '<p class="muted small" style="margin:0">Handicaps come from the player or their Parmate profile. Change one to match Golf.nl; on the morning of the event, Lock handicaps fixes them for the round. Guests are scored but never win a prize.' + (opts.cap != null ? ' Handicap cap for this event: ' + opts.cap + '.' : '') + '</p>' +
-      '<section class="card col"><h2>Add a guest</h2><p class="muted small" style="margin:0">Guests are scored but never win the tournament or a side prize.</p>' +
+      '<section class="card col"><h2>Add a guest</h2><p class="muted small" style="margin:0">Guests play with you and get a score, but don\'t compete for the main prize or the side games (closest to the pin, birdie prize) and don\'t count in the season. They don\'t need the app.</p>' +
       '<div class="row"><input id="gN" placeholder="Name" style="flex:1;min-width:140px"><input id="gH" placeholder="HCP" style="width:90px"><select id="gG"><option value="M">Man</option><option value="F">Woman</option></select><button class="btn sec" id="gGo">Add guest</button></div></section>' +
       '<div class="row" style="justify-content:flex-end"><a class="btn" href="#flights">Next: flights</a></div>');
   }

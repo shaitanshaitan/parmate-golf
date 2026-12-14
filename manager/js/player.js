@@ -332,7 +332,7 @@
       return '<div class="sheet-bg" id="sbg"><div class="sheet col" role="dialog" aria-label="Closest to the pin"><h2>Closest to the pin · hole ' + sh.hole + '</h2>' +
         '<div class="small muted">' + (cur ? 'Current leader: ' + esc(cur.name) + ', ' + cur.metres + ' m' : 'No one on the green yet.') + '</div>' +
         '<div class="field"><label for="pinWho">Who is closest in your flight?</label><select id="pinWho"><option value="">Nobody on the green</option>' +
-        who.map(function (id) { return '<option value="' + id + '">' + esc(entryById(id).name) + '</option>'; }).join('') + '</select></div>' +
+        who.filter(function (id) { var e = entryById(id); return e && !e.guest; }).map(function (id) { return '<option value="' + id + '">' + esc(entryById(id).name) + '</option>'; }).join('') + '</select></div>' +
         '<div class="field"><label for="pinM">Distance to the pin</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input id="pinM" inputmode="decimal" placeholder="e.g. 2.4" style="flex:1;min-width:0"><span>metres</span></div></div>' +
         '<div class="row" style="flex-wrap:nowrap"><button class="btn sec big" id="pinSkip">Skip</button><button class="btn big" id="pinGo">Save</button></div></div></div>';
     }

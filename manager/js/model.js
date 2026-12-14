@@ -125,6 +125,7 @@
     /** Remove a member: no access to events any more; past results stay in the season. */
     removeMember: function (gid, mid) { return D.update(G(gid) + '/members/' + mid, { status: 'removed', removedAt: D.now() }); },
     setMemberStatus: function (gid, mid, status) { return D.update(G(gid) + '/members/' + mid, { status: status, decidedAt: D.now() }); },
+    /** Only for the organizer's own record and the prototype's demo members. Real members join through the app (requestJoin). */
     addMember: function (gid, m) {
       var id = m.id || ('demo-' + D.slug(m.name));
       return D.set(G(gid) + '/members/' + id, { name: m.name, hcp: +m.hcp, gender: m.gender || 'M', status: 'approved', uid: m.uid || null, demo: !m.uid, requestedAt: D.now() }).then(function () { return id; });
@@ -231,8 +232,10 @@
       var h = {}; h[String(hole)] = value; var by = {}; by[String(hole)] = uid;
       return D.set(E(gid, eid) + '/scores/' + entryId, { flightId: fid, h: h, by: by, updatedAt: D.now() }, { merge: true });
     },
+    /** Closest to the pin; guests don't play for side games. */
     setPin: function (gid, eid, hole, pin) {
       var p = E(gid, eid) + '/pins/' + hole;
+      if (/^guest-/.test(pin.entryId || '')) return Promise.reject(new Error('Guests do not play for closest to the pin'));
       return D.get(p).then(function (cur) {
         if (cur && cur.metres <= pin.metres) return { kept: cur };
         return D.set(p, Object.assign({ at: D.now() }, pin)).then(function () {

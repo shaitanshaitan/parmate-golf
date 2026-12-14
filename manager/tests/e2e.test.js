@@ -38,6 +38,7 @@ function png() {
   await A.waitForSelector('#newCode');
   const code = (await A.textContent('.m-head .card div div:nth-child(2)')).trim();
   ok(/^[A-Z2-9]{5}$/.test(code), 'group code ' + code);
+  ok(!(await A.$('#amGo')) && (await text(A)).includes('Members join only through the Parmate app'), 'no members added by hand: members join through the app');
   await A.waitForFunction(() => document.body.innerText.includes('Draft · step 1'));
   ok(true, 'demo event starts as a draft at step 1');
   await A.click('a[href="#event"]'); await A.waitForSelector('#evCourse');
