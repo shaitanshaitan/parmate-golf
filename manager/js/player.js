@@ -59,10 +59,9 @@
   function watchApproved(gid) {
     S.un.push(D.watchCol(M.G(gid) + '/members', function (l) { S.memberList = l; }));
     S.un.push(D.watchDoc(M.G(gid), function (g) { S.group = g; if (g) M.loadCourse(g.courseId).then(function (c) { S.course = c; loadEvCourse(); render(); }); render(); }));
-    S.un.push(D.watchCol(M.G(gid) + '/events', function (l) {
-      // drafts (step 1 of the setup) are never shown to members
-      // drafts are never shown; a cancelled event shows only as a short notice for two weeks
-      S.events = l.filter(function (e) { return e.status !== 'draft' && e.status !== 'cancelled'; }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+    S.un.push(M.watchMemberEvents(gid, function (l) {
+      // drafts (step 1 of the setup) never reach members; a cancelled event shows only as a short notice for two weeks
+      S.events = l.filter(function (e) { return e.status !== 'cancelled'; }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
       S.cancelled = l.filter(function (e) { return e.status === 'cancelled' && e.cancelledAt > Date.now() - 14 * 86400000; });
       var linked = S.link && S.link.gid === gid ? S.events.filter(function (e) { return e._id === S.link.eid; })[0] : null;
       var picked = S.pickEid ? S.events.filter(function (e) { return e._id === S.pickEid; })[0] : null;

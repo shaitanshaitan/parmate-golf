@@ -23,6 +23,8 @@
   var C = window.PMCore, D = window.PMDB;
   var G = function (gid) { return 'groups/' + gid; };
   var E = function (gid, eid) { return G(gid) + '/events/' + eid; };
+  /** Events members may see. Same list as sentToMembers() in firestore.rules: without this filter the rules refuse the query. */
+  var MEMBER_STATUSES = ['poll', 'open', 'live', 'done', 'cancelled'];
   var courseCache = {};
 
   var bundle = null;
@@ -162,6 +164,8 @@
       return D.update(E(gid, eid), { status: 'cancelled', cancelledAt: D.now(), statusBefore: ev.status })
         .then(function () { return M.feed(gid, eid, 'info', 'The ' + ev.name + ' is cancelled.'); });
     },
+    /** The events a member sees: everything except drafts. */
+    watchMemberEvents: function (gid, cb) { return D.watchCol(G(gid) + '/events', cb, ['status', 'in', MEMBER_STATUSES]); },
     updateEvent: function (gid, eid, patch) { return D.update(E(gid, eid), patch); },
     setAvailability: function (gid, eid, mid, name, dates) { return D.set(E(gid, eid) + '/availability/' + mid, { dates: dates, name: name, at: D.now() }); },
     fixDate: function (gid, eid, date, closesAt) { return D.update(E(gid, eid), { date: date, closesAt: closesAt || '', status: 'open' }); },

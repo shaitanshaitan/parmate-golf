@@ -229,6 +229,9 @@ function png() {
   await A.click('a[href="#event/new"]'); await A.waitForSelector('#neGo'); await A.click('#neGo');
   await A.waitForSelector('#evDel');
   ok(await A.$$eval('#evSel option', o => o.length) === 3, 'event selector lists June (results), July and the new draft');
+  const seen = await P2.evaluate(() => new Promise(r => { const S = window.PMPlayerState, un = window.PMModel.watchMemberEvents(S.gid, l => { r({ member: l.map(e => e.status) }); setTimeout(() => un(), 0); }); }));
+  const drafts = await A.evaluate(() => window.PMAdminState.events.filter(e => e.status === 'draft').length);
+  ok(drafts === 2 && seen.member.length === 1 && seen.member[0] === 'done', 'drafts never reach a member: admin has 2 drafts, the member gets only June');
   await A.click('#evDel'); await A.waitForFunction(() => window.PMAdminState.events.length === 2);
   ok(true, 'draft deleted');
   // July: send the invitation, then cancel it

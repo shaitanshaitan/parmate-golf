@@ -26,6 +26,7 @@
     if (!where) return true;
     var v = getField(doc, where[0]);
     if (where[1] === '==') return v === where[2];
+    if (where[1] === 'in') return where[2].indexOf(v) >= 0;
     if (where[1] === 'array-contains') return Array.isArray(v) && v.indexOf(where[2]) >= 0;
     return true;
   }

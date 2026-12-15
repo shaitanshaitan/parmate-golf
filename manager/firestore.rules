@@ -23,6 +23,10 @@ service cloud.firestore {
     function eventDoc(gid, eid) { return get(/databases/$(database)/documents/groups/$(gid)/events/$(eid)).data; }
     function flightDoc(gid, eid, fid) { return get(/databases/$(database)/documents/groups/$(gid)/events/$(eid)/flights/$(fid)).data; }
     function inFlight(gid, eid, fid) { return me() in flightDoc(gid, eid, fid).uids; }
+    // What members may see. Same list as MEMBER_STATUSES in js/model.js: a member's query must filter on exactly these.
+    function sentToMembers(ev) { return ev.status in ['poll', 'open', 'live', 'done', 'cancelled']; }
+    // TEST ONLY: the prototype's demo members (ids start with "demo-"). Remove with its one use below before going live.
+    function isDemoMember(mid) { return mid.matches('demo-.*') && request.resource.data.demo == true; }
     function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
 
     // Course data: since version 1.1 the prototype reads a bundled copy of the course database (js/courses.json).
@@ -56,14 +60,17 @@ service cloud.firestore {
 
       match /members/{mid} {
         allow read: if canSee(gid) || (signedIn() && mid == me());
-        // A player asks to join with a valid code: own document, status pending.
+        // A member record is created only by the person it belongs to: a player asks to join with a valid code
+        // (status pending), or an organizer adds their own record when they create the group. Nobody adds someone else.
         allow create: if (signedIn() && mid == me() && request.resource.data.uid == me()
                           && request.resource.data.status == 'pending'
                           && get(/databases/$(database)/documents/groupCodes/$(request.resource.data.code)).data.groupId == gid)
-                      || isOrganizer(gid);
-        // Organizers approve, decline or remove; a member may edit only their own name, handicap and gender;
+                      || (isOrganizer(gid) && mid == me() && request.resource.data.uid == me());
+        // TEST ONLY: remove this line before going live.
+        allow create, update: if isOrganizer(gid) && isDemoMember(mid);
+        // Organizers approve, decline or remove, and change nothing else in someone's record; a member may edit only their own name, handicap and gender;
         // a removed or declined player may ask again with a valid code (back to pending).
-        allow update: if isOrganizer(gid)
+        allow update: if (isOrganizer(gid) && onlyChanges(['status', 'decidedAt', 'removedAt']))
                       || (signedIn() && mid == me() && onlyChanges(['name', 'hcp', 'gender']))
                       || (signedIn() && mid == me() && resource.data.status in ['removed', 'declined']
                           && request.resource.data.status == 'pending' && request.resource.data.uid == me()
@@ -77,8 +84,8 @@ service cloud.firestore {
       }
 
       match /events/{eid} {
-        // Drafts (status 'draft') are filtered out in the player page; members can't change them.
-        allow read: if canSee(gid);
+        // Drafts (status 'draft') are for admins only; members can't read them.
+        allow read: if isAdmin(gid) || (isMember(gid) && sentToMembers(resource.data));
         allow create, delete: if isOrganizer(gid);
         allow update: if isAdmin(gid)
                       // any member may conclude a live round once it is finished

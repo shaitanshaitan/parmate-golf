@@ -132,7 +132,7 @@
       '<div class="field"><label for="cgAbout">About the group (shown to players)</label><textarea id="cgAbout" rows="2">Monthly individual tournament. Trophy for the winner.</textarea></div>' +
       '<div class="field"><label>Default format</label><div class="chips" id="cgFmt"><button class="chip on" data-v="stableford">Stableford</button><button class="chip" data-v="net">Net strokeplay</button></div></div>' +
       '<div class="row"><button class="btn" id="cgGo">Create group</button></div></div>' +
-      '<div class="note col"><b>Test project: quick start</b><span>Create The Internationals with 15 demo members and next month\'s event at step 1, so you can try every step right away. You are added as owner and as a playing member.</span>' +
+      '<div class="note col"><b>Test project: quick start</b><span>Create The Internationals with 12 demo members and next month\'s event at step 1, so you can try every step right away. You are added as owner and as a playing member.</span>' +
       '<div class="row"><div class="field"><label for="dmH">Your handicap</label><input id="dmH" value="14.5" style="width:110px"></div><div class="field"><label for="dmG">Gender</label><select id="dmG"><option value="M">Man</option><option value="F">Woman</option></select></div>' +
       '<button class="btn gold" id="demoGo" style="align-self:flex-end">Load demo group</button></div></div></main>';
   }
