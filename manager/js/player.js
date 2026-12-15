@@ -71,14 +71,22 @@
       // drafts (step 1 of the setup) never reach members; a cancelled event shows only as a short notice for two weeks
       S.events = l.filter(function (e) { return e.status !== 'cancelled'; }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
       S.cancelled = l.filter(function (e) { return e.status === 'cancelled' && e.cancelledAt > Date.now() - 14 * 86400000; });
-      var linked = S.link && S.link.gid === gid ? S.events.filter(function (e) { return e._id === S.link.eid; })[0] : null;
-      var picked = S.pickEid ? S.events.filter(function (e) { return e._id === S.pickEid; })[0] : null;
-      var cur = linked || picked || S.events.filter(function (e) { return e.status !== 'done'; })[0] || S.events[0] || null;
-      if (linked) { S.pickEid = linked._id; S.link = null; }
+      if (S.link && S.link.gid === gid) { if (S.events.some(function (e) { return e._id === S.link.eid; })) S.pickEid = S.link.eid; S.link = null; }
+      if (S.pastEid && !doneById(S.pastEid)) S.pastEid = null; // reopened by the organizer: not a past event any more
+      var cur = S.pastEid ? doneById(S.pastEid) : currentEvent();
       if (cur && (!S.ev || S.ev._id !== cur._id)) watchEvent(gid, cur._id);
       S.ev = cur; loadEvCourse(); render();
     }));
   }
+  /** The event of now: the chosen one while it is still running, else the newest that is not concluded, else the last result. */
+  function currentEvent() {
+    var act = S.events.filter(function (e) { return e.status !== 'done'; });
+    return act.filter(function (e) { return e._id === S.pickEid; })[0] || act[0] || S.events[0] || null;
+  }
+  function doneById(id) { return S.events.filter(function (e) { return e._id === id && e.status === 'done'; })[0] || null; }
+  function showEvent(ev) { if (ev && (!S.ev || S.ev._id !== ev._id)) { watchEvent(S.gid, ev._id); S.ev = ev; loadEvCourse(); } }
+  /** A past event is open only on its leaderboard and scorecards; everywhere else the member is back at the event of now. */
+  function leavePast() { if (S.pastEid && S.route !== 'board' && S.route.indexOf('round/') !== 0) { S.pastEid = null; showEvent(currentEvent()); } }
   function watchEvent(gid, eid) {
     clear(S.unE); S.entries = []; S.flights = []; S.scores = []; S.pins = []; S.feed = []; S.myAvail = null;
     var b = M.E(gid, eid);
@@ -91,7 +99,8 @@
   }
   /** Bell: how many messages are new since the bell was last opened, and a short message when one comes in. */
   function seenAt() { try { return +localStorage.getItem('pm_seen_' + S.user.uid + '_' + (S.ev ? S.ev._id : '')) || 0; } catch (e) { return 0; } }
-  function unread() { if (!S.ev || !S.user) return 0; var t = seenAt(); return S.feed.filter(function (f) { return f.at > t && f.by !== S.user.uid; }).length; }
+  function unread() { if (!S.ev || !S.user || S.pastEid) return 0; // the bell is about the event of now
+    var t = seenAt(); return S.feed.filter(function (f) { return f.at > t && f.by !== S.user.uid; }).length; }
   function newsToast(eid) {
     var top = S.feed[0]; if (!top) return;
     if (S.newsEid === eid && top.at > S.newsAt && top.by !== S.user.uid && S.route !== 'feed') U.toast((top.type === 'birdie' ? '🐦 ' : top.type === 'pin' ? '📍 ' : '') + top.text);
@@ -102,7 +111,7 @@
     if (S.evCourse && S.evCourse.courseId === id) return;
     M.loadCourse(id).then(function (c) { S.evCourse = c; render(); });
   }
-  function loop() { return S.evCourse && S.ev ? M.loopOf(S.evCourse, S.ev) : null; }
+  function loop() { return S.evCourse && S.ev && (!S.ev.courseId || S.evCourse.courseId === S.ev.courseId) ? M.loopOf(S.evCourse, S.ev) : null; }
   function opts() { return M.opts(S.ev, S.evCourse, loop()); }
   function boardOf(scores) { return M.board(S.ev, loop(), S.entries, scores || scoreList(), opts()); }
   function myEntry() { return S.entries.filter(function (e) { return e._id === S.user.uid; })[0] || null; }
@@ -123,14 +132,14 @@
     if (!g) { S.linkNotMember = true; S.route = 't'; history.replaceState(null, '', location.pathname + location.search + '#t'); render(); return true; }
     S.linkNotMember = false;
     if (S.gid !== g.gid) openGroup(g.gid);
-    else if (S.events.length) { var ev = S.events.filter(function (e) { return e._id === S.link.eid; })[0]; if (ev && (!S.ev || S.ev._id !== ev._id)) { watchEvent(g.gid, ev._id); S.ev = ev; } }
+    else if (S.events.length) { S.pickEid = S.link.eid; S.pastEid = null; showEvent(currentEvent()); S.link = null; }
     try { sessionStorage.removeItem('pm_link'); } catch (e) {}
     S.route = 'group'; history.replaceState(null, '', location.pathname + location.search + '#group'); render();
     return true;
   }
   window.addEventListener('hashchange', function () {
     var from = S.route; if (from === 'board') S.boardY = window.scrollY;
-    S.route = location.hash.slice(1) || 'home'; S.sheet = null; S.menuOpen = false; readLink();
+    S.route = location.hash.slice(1) || 'home'; S.sheet = null; S.menuOpen = false; readLink(); leavePast();
     if (S.route.indexOf('ev/') === 0 && S.user && S.groups) followLink(); else render();
     // a scorecard opens at the top; back on the leaderboard you are where you were
     var y = S.route.indexOf('round/') === 0 && from.indexOf('round/') !== 0 ? 0 : S.route === 'board' && from.indexOf('round/') === 0 ? S.boardY || 0 : null;
@@ -160,7 +169,7 @@
   function head(title, sub, back, tabs) {
     return '<div class="pa-top">' + U.testbar() + appHead() + '<div class="pa-title"><h1>' + esc(title) + '</h1><a class="pa-back" href="#' + (back || 'home') + '">BACK</a></div></div>' +
       (tabs ? '<nav class="pa-tabs" aria-label="Group">' + [['group', 'Events'], ['board', 'Leaderboard'], ['season', 'Season']].map(function (t) {
-        return '<a href="#' + t[0] + '" class="' + (S.route === t[0] || (t[0] === 'group' && S.route === 'card') || (t[0] === 'board' && S.route.indexOf('round/') === 0) ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</nav>' : '') +
+        return '<a href="#' + t[0] + '" class="' + (S.route === t[0] || (t[0] === 'group' && (S.route === 'card' || S.route === 'past')) || (t[0] === 'board' && S.route.indexOf('round/') === 0) ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</nav>' : '') +
       (sub ? '<div class="pa-sub">' + sub + '</div>' : '');
   }
   function page(h, body, cls) { return '<div class="p-shell">' + h + '<main class="p-main' + (cls ? ' ' + cls : '') + '">' + body + '</main>' + dock() + '</div>' + (S.sheet ? sheetHtml() : '') + (S.menuOpen ? menuHtml() : ''); }
@@ -229,6 +238,8 @@
     else if (ev.status === 'open') body += registerCard(ev);
     else if (ev.status === 'live') body += liveCard(ev);
     else body += doneCard(ev);
+    var past = S.events.filter(function (e) { return e.status === 'done'; }).length;
+    if (past) body += '<a class="p-card row pastgo" href="#past"><span><b>Past events</b><span class="small muted">' + past + (past === 1 ? ' event' : ' events') + ' with leaderboard and scorecards</span></span><i class="go" aria-hidden="true">›</i></a>';
     if (g.about || g.logo) body += '<div class="p-card row" style="flex-wrap:nowrap;align-items:flex-start">' + (g.logo ? logoOr(g, 48) : '') + '<span class="small muted">' + esc(g.about || '') + '</span></div>';
     return page(head(g.name || 'Group', esc((ev && ev.courseName) || g.courseName || ''), 't', true), body);
   }
@@ -459,7 +470,8 @@
     var nineList = nines.map(function (r) { return line(r, null); }).join('');
     var pins = (ev.ctpHoles || []).map(function (h) { var p = S.pins.filter(function (x) { return String(x._id) === String(h); })[0]; return '<div class="row" style="justify-content:space-between"><span>📍 Hole ' + h + '</span><b>' + (p ? esc(p.name) + ' · ' + p.metres + ' m' : '<span class="muted" style="font-weight:400">open</span>') + '</b></div>'; }).join('');
     var birdies = b.all.filter(function (r) { return !r.guest && r.totals.birdies.length; }).map(function (r) { return '<div class="row" style="justify-content:space-between"><span>🐦 ' + esc(r.name) + '</span><b>hole ' + r.totals.birdies.join(', ') + '</b></div>'; }).join('');
-    return page(head(S.group ? S.group.name : '', esc(ev.name) + (ev.status === 'done' ? ' · final' : ' · live'), 't', true),
+    return page(head(S.group ? S.group.name : '', esc(ev.name) + (S.pastEid && ev.date ? ' · ' + U.fmtDate(ev.date) + ' ' + ev.date.slice(0, 4) : '') + (ev.status === 'done' ? ' · final' : ' · live'), S.pastEid ? 'past' : 't', true),
+      (S.pastEid && currentEvent() && currentEvent()._id !== ev._id ? '<div class="note row" style="justify-content:space-between;flex-wrap:nowrap"><span>You are looking at a past event.</span><a href="#group" style="white-space:nowrap;font-weight:600">Current event</a></div>' : '') +
       '<div class="chips">' + [['stableford', 'Stableford'], ['net', 'Net'], ['gross', 'Gross']].map(function (x) { return '<button class="chip' + (fmt === x[0] ? ' on' : '') + '" data-bf="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       (ev.status === 'done' ? '<div class="small muted">Click a player to see the scorecard per hole.</div>' : '') +
       '<div class="p-card" style="padding:4px 0">' + list + '</div>' +
@@ -485,6 +497,22 @@
     return page(head('Notifications', esc(S.group ? S.group.name : ''), 'group'), '<div class="p-card" style="padding:4px 0">' +
       (notes.length ? notes.map(function (n) { return '<div class="feed-item"><span class="dot" style="background:' + (col[n.type] || col.info) + '"></span><div style="flex:1">' + esc(n.text) + '</div><span class="small muted">' + (n.at ? U.ago(n.at) : '') + '</span></div>'; }).join('') : '<p class="muted" style="padding:14px">Nothing yet.</p>') +
       '</div><div class="small muted">In the real app these also arrive as push notifications: new event, date fixed, registration closes tomorrow, flights published, results in.</div>');
+  }
+
+  /* Past events: every concluded round with its leaderboard and scorecards */
+  var pastCache = null;
+  function vPast() {
+    if (!S.me || S.me.status !== 'approved') return page(head('Past events', '', 't'), '<div class="p-card muted">Open your group first.</div>');
+    var done = S.events.filter(function (e) { return e.status === 'done'; }), key = S.gid + done.map(function (e) { return e._id + e.concludedAt + (e.correctedAt || ''); }).join();
+    if (!pastCache || pastCache.key !== key) { var c = pastCache = { key: key, list: null }; M.pastEvents(S.gid, done).then(function (l) { c.list = l; render(); }).catch(U.fail); }
+    function score(ev, t) { return ev.format === 'net' ? 'net ' + C.fmtToPar(t.netToPar) : t.points + ' points'; }
+    return page(head('Past events', esc(S.group ? S.group.name : ''), 'group', true), !pastCache.list ? '<p class="muted">Loading…</p>' : !done.length ? '<div class="p-card muted">No concluded events yet.</div>' :
+      '<div class="small muted">Click an event to see its leaderboard and scorecards.</div>' + pastCache.list.map(function (x) {
+        var w = x.top[0], me = x.ranking.filter(function (r) { return r.id === S.user.uid; })[0], played = x.all.filter(function (r) { return r.id === S.user.uid; })[0];
+        return '<button class="p-card row pastgo" data-past="' + x.ev._id + '"><span><b>' + esc(x.ev.name) + '</b><span class="small muted">' + (x.ev.date ? U.fmtDate(x.ev.date) + ' ' + x.ev.date.slice(0, 4) + ' · ' : '') + esc(x.ev.courseName || '') + ' · ' + x.holes + ' holes</span>' +
+          (w ? '<span class="small">🏆 ' + esc(w.name) + ', ' + score(x.ev, w.totals) + '</span>' : '') +
+          '<span class="small" style="color:var(--brand);font-weight:600">' + (me ? 'You finished ' + U.ordinal(me.prizePos) + ' of ' + x.ranking.length + ', ' + score(x.ev, me.totals) : played && played.nine ? 'You played 9 holes, ' + score(x.ev, played.totals) : 'You did not play') + '</span></span><i class="go" aria-hidden="true">›</i></button>';
+      }).join(''));
   }
 
   /* P8 season, P9 player profile */
@@ -598,6 +626,7 @@
         .then(function (r) { U.toast(r.lead ? e.name + ' leads hole ' + hole : 'Not closer than ' + r.kept.name + ' (' + r.kept.metres + ' m)'); afterPin(hole); }).catch(U.fail);
     };
     all('[data-bf]').forEach(function (b) { b.onclick = function () { S.boardFmt = b.dataset.bf; render(); }; });
+    all('[data-past]').forEach(function (b) { b.onclick = function () { var ev = doneById(b.dataset.past); if (!ev) return; S.pastEid = ev._id; S.boardFmt = null; showEvent(ev); go('board'); window.scrollTo(0, 0); }; });
     all('[data-pickev]').forEach(function (b) { b.onclick = function () {
       S.pickEid = b.dataset.pickev; var ev = S.events.filter(function (e) { return e._id === S.pickEid; })[0];
       if (ev && (!S.ev || S.ev._id !== ev._id)) { watchEvent(S.gid, ev._id); S.ev = ev; S.season = null; loadEvCourse(); render(); }
@@ -633,7 +662,7 @@
       if (!S.user) html = vSignIn();
       else if (S.route === 'home') html = vHome();
       else if (S.route === 't' || !S.gid) html = vList();
-      else html = (S.route.indexOf('profile') === 0 ? vProfile : S.route.indexOf('round/') === 0 ? vRound : { group: vGroup, card: vCard, board: vBoard, feed: vFeed, season: vSeason }[S.route] || vGroup)();
+      else html = (S.route.indexOf('profile') === 0 ? vProfile : S.route.indexOf('round/') === 0 ? vRound : { group: vGroup, card: vCard, board: vBoard, feed: vFeed, season: vSeason, past: vPast }[S.route] || vGroup)();
       drawn.route = S.route; drawn.user = S.user; drawn.sheet = S.sheet; drawn.menu = S.menuOpen;
       if (html === drawn.html) return; // nothing changed on this page
       drawn.html = html; app.innerHTML = html;

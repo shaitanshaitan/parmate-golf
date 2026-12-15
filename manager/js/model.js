@@ -271,7 +271,8 @@
       return Promise.all(events.filter(function (e) { return e.status === 'done'; }).map(function (ev) {
         return Promise.all([D.list(E(gid, ev._id) + '/entries'), D.list(E(gid, ev._id) + '/scores'), loadCourse(ev.courseId)]).then(function (r) {
           var lp = loopOf(r[2], ev), b = M.board(ev, lp, r[0], r[1], M.opts(ev, r[2], lp));
-          return { ev: ev, holes: lp.holes, players: b.all.length, top: M.prizeRanking(b).slice(0, 3) };
+          var pr = M.prizeRanking(b);
+          return { ev: ev, holes: lp.holes, players: b.all.length, top: pr.slice(0, 3), ranking: pr, all: b.all };
         });
       })).then(function (l) { return l.sort(function (a, b) { return (b.ev.date || '') < (a.ev.date || '') ? -1 : (b.ev.date || '') > (a.ev.date || '') ? 1 : (b.ev.concludedAt || 0) - (a.ev.concludedAt || 0); }); });
     },
