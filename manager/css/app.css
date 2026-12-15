@@ -213,3 +213,4 @@ a.lb-row{color:inherit;text-decoration:none}a.lb-row:hover{background:var(--wash
 .sc.rc .sel{background:#e6f2ea}.sc.rc thead .sel{border-radius:10px 10px 0 0;color:var(--ink);font-weight:700}.sc.rc .sum .sel{background:#d5e8dc}
 .sp{display:inline-flex;align-items:center;justify-content:center;gap:5px}.sp b{font-weight:500}.sel .sp b,.sum .sp b{font-weight:700}.sp small{font-size:12px;font-weight:700;color:var(--brand)}
 .sc.rc tfoot th{text-align:left;padding-left:8px;font-size:13px}
+.capnote{font-weight:600;color:var(--goldink)}

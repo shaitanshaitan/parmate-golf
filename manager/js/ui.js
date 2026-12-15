@@ -40,7 +40,7 @@
       if (is18) body += sum('In', 10, 18);
       function foot(label, fn) { return '<tr><th scope="row" colspan="3">' + label + '</th>' + rows.map(function (r) { return '<td' + cls(r) + '>' + fn(r.totals) + '</td>'; }).join('') + '</tr>'; }
       return {
-        player: '<div class="rc-top">' + U.av(me.name, 52) + '<div><h2>' + esc(me.name) + '</h2><div class="small muted">' + o.place + ' · HCP ' + me.hcp + ' · playing hcp ' + t.ph + (me.nine ? ' · ' + me.nine + ' 9' : '') + '</div></div></div>' +
+        player: '<div class="rc-top">' + U.av(me.name, 52) + '<div><h2>' + esc(me.name) + '</h2><div class="small muted">' + o.place + ' · HCP ' + me.hcp + (t.capped != null ? ' <b class="capnote">capped at ' + t.index + '</b>' : '') + ' · playing hcp ' + t.ph + (me.nine ? ' · ' + me.nine + ' 9' : '') + '</div></div></div>' +
           '<div class="rc-nums">' + num(t.gross, 'strokes') + num(t.points, 'points') + num(C.fmtToPar(t.netToPar), 'net') + num(C.fmtToPar(t.gross - t.parThru), 'gross') + '</div>' +
           '<div class="rc-kinds">' + kinds.map(function (x) { return '<span><b>' + x[1] + '</b> ' + x[0] + '</span>'; }).join('') + '</div>',
         table: '<table class="sc rc"><thead><tr><th scope="col" style="width:11%">Hole</th><th scope="col" style="width:8%">SI</th><th scope="col" style="width:8%">Par</th>' + rows.map(function (r) {

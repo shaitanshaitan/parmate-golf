@@ -122,4 +122,9 @@ t('picked up hole: 0 points, net double bogey in the strokes (WHS)', () => {
   const out = C.playerTotals(e, nine, { ...all, 2: par[1] + 3 });
   assert.deepStrictEqual([h2.gross, h2.netToPar, h2.points], [out.gross, out.netToPar, out.points]);
 });
+t('cap 36: index 40 plays off 36, 39 strokes for a lady on Forward over 18 holes', () => {
+  // 36 x 120/113 + (68.3 - 68) = 38.53 -> 39; without the cap 40 would give 43
+  const e = { hcp: 40, gender: 'F' }, on = C.playerTotals(e, eighteen, null, { cap: 36 }), off = C.playerTotals(e, eighteen, null, { cap: null });
+  assert.deepStrictEqual([on.ph, on.index, on.capped], [39, 36, 40]); assert.deepStrictEqual([off.ph, off.capped], [43, null]);
+});
 console.log(n + ' tests passed');
