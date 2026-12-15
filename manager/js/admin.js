@@ -83,7 +83,7 @@
   window.addEventListener('hashchange', function () { S.route = location.hash.slice(1) || 'home'; render(); });
 
   var NAV = [['home', 'Group home'], ['event', 'Event: dates and setup'], ['players', 'Players and handicaps'], ['flights', 'Flights'],
-    ['live', 'Live round'], ['results', 'Results'], ['season', 'Season statistics'], ['settings', 'Group settings']];
+    ['live', 'Live round'], ['results', 'Results'], ['past', 'Past events'], ['season', 'Season statistics'], ['settings', 'Group settings']];
   function navOn(key) { return S.route === key || (key === 'event' && S.route.indexOf('event') === 0) || (key === 'home' && S.route === 'members') || (S.route === 'scores' && S.ev && key === (S.ev.status === 'done' ? 'results' : 'live')); }
 
   function shell(inner) {
@@ -387,7 +387,7 @@
     var counts = {}; S.avail.forEach(function (a) { (a.dates || []).forEach(function (d) { counts[d] = (counts[d] || 0) + 1; }); });
     var dates = (ev.pollDates || []).slice().sort();
     var best = dates.slice().sort(function (a, b) { return (counts[b] || 0) - (counts[a] || 0) || (a < b ? -1 : 1); })[0];
-    var sent = ev.status !== 'draft';
+    var sent = ev.status !== 'draft', none = S.avail.filter(function (a) { return !(a.dates || []).length; }).length;
     var sub = sent ? 'Step 2 · invitation sent' + (ev.invitedAt ? ' ' + new Date(ev.invitedAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '') + (ev.answerBy ? ' · answers close ' + esc(ev.answerBy) : '')
       : 'Step 2 · pick the dates members can choose from, then send the invitation';
     var availRows = dates.map(function (d) {
@@ -410,7 +410,7 @@
       '<div class="col" style="gap:10px"><button class="btn ' + (sent ? 'sec' : '') + '" id="evSend"' + (dates.length ? '' : ' disabled') + '>' + (sent ? 'Send invitation again' : 'Send invitation') + '</button>' +
       '<button class="btn ' + (sent ? '' : 'sec') + '" id="evWa"' + (dates.length ? '' : ' disabled') + '>' + WA_ICON + 'Share on WhatsApp</button><button class="btn sec" id="evCopy">Copy link</button>' +
       '<p class="small muted" style="margin:0">The link opens the Parmate app on this date poll. Members sign in once; every answer is saved under their own name.</p></div></div></section>' +
-      '<section class="card col"><div class="row" style="justify-content:space-between"><h2>3 Availability</h2><span class="muted small">' + S.avail.length + ' of ' + approved.length + ' answered · updates live</span></div>' +
+      '<section class="card col"><div class="row" style="justify-content:space-between"><h2>3 Availability</h2><span class="muted small">' + S.avail.length + ' of ' + approved.length + ' answered' + (none ? ' · ' + none + ' can\'t play on these dates' : '') + ' · updates live</span></div>' +
       (ev.date ? '<div class="ok row" style="justify-content:space-between"><span>Picked date: <b>' + U.fmtDate(ev.date) + '</b> · ' + (counts[ev.date] || 0) + ' members can play. Pick another date below to change it.</span><a class="btn" href="#event/open">Continue to step 3</a></div>' : '') +
       (dates.length ? '<div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:26%">Date</th><th scope="col" style="width:14%">Can play</th><th scope="col" style="width:38%">Of ' + approved.length + ' members</th><th scope="col" style="width:22%"><br></th></tr></thead><tbody>' + availRows + '</tbody></table></div>'
         : '<p class="muted" style="margin:0">Add dates in the calendar above.</p>') +
@@ -801,10 +801,10 @@
   }
   function bindLive() {
     document.querySelectorAll('[data-fmt]').forEach(function (b) { b.onclick = function () { S.fmt = b.dataset.fmt; render(); }; });
-    if ($('#closeAgain')) $('#closeAgain').onclick = function () { M.closeAgain(S.gid, S.ev._id).then(function () { U.toast('Round closed'); go('results'); }).catch(U.fail); };
+    if ($('#closeAgain')) $('#closeAgain').onclick = function () { M.closeAgain(S.gid, S.ev._id).then(function () { return M.feed(S.gid, S.ev._id, 'lead', 'The round is closed again. The results are up to date.'); }).then(function () { U.toast('Round closed'); go('results'); }).catch(U.fail); };
     if ($('#sim3')) $('#sim3').onclick = function () { var lp = loop(), done = 0, demoIds = {};
       S.flights.forEach(function (f) { if (SEED.isDemoFlight(f)) f.entryIds.forEach(function (id) { demoIds[id] = true; }); });
-      S.scores.forEach(function (s) { if (demoIds[s._id]) done = Math.max(done, Object.keys(s.h || {}).length); }); SEED.playOtherFlights(S.gid, S.ev, lp, S.entries, S.flights, Math.min(lp.holes, done + 3)).catch(U.fail); };
+      S.scores.forEach(function (s) { if (demoIds[s._id]) done = Math.max(done, Object.keys(s.h || {}).length); }); SEED.playOtherFlights(S.gid, S.ev, lp, S.entries, S.flights, Math.min(lp.holes, done + 3), { scores: S.scores }).catch(U.fail); };
     if ($('#simReal')) $('#simReal').onclick = function () {
       if (!confirm('Test only: fill every empty hole in every flight, including flights with real players? Scores already entered stay. The round then concludes and Results and Season fill up.')) return;
       var btn = this, ev = S.ev; btn.disabled = true; btn.textContent = 'Filling in scores…';
@@ -814,7 +814,7 @@
         .then(function () { U.toast('All flights finished: the round is concluded'); go('results'); })
         .catch(function (e) { btn.disabled = false; btn.textContent = 'Test: finish all flights'; U.fail(e); });
     };
-    if ($('#simAll')) $('#simAll').onclick = function () { SEED.playOtherFlights(S.gid, S.ev, loop(), S.entries, S.flights).catch(U.fail); };
+    if ($('#simAll')) $('#simAll').onclick = function () { SEED.playOtherFlights(S.gid, S.ev, loop(), S.entries, S.flights, null, { scores: S.scores }).catch(U.fail); };
   }
   function resultsText(ev, b, pr) {
     var val = function (r) { return ev.format === 'net' ? 'net ' + C.fmtToPar(r.totals.netToPar) : r.totals.points + ' points'; };
@@ -844,13 +844,31 @@
       '<p class="small muted" style="margin:8px 14px 6px">Scores changed by you or by another player in the flight are listed in Edited.</p></section><aside class="col" style="flex:1 1 260px">' + sideGames(b) + '</aside></div>');
   }
   function bindResults() {
-    if ($('#reopen')) $('#reopen').onclick = function () { if (confirm('Reopen the round? Players can change the scores of their own flight again, until you close the round.')) M.reopen(S.gid, S.ev._id, S.flights).then(function () { go('live'); }).catch(U.fail); };
+    if ($('#reopen')) $('#reopen').onclick = function () { if (confirm('Reopen the round? Players can change the scores of their own flight again, until you close the round.')) M.reopen(S.gid, S.ev._id, S.flights).then(function () { return M.feed(S.gid, S.ev._id, 'info', 'The round is open again for score corrections.'); }).then(function () { go('live'); }).catch(U.fail); };
     if ($('#share')) $('#share').onclick = function () {
       var ev = S.ev, b = board(ev), t = resultsText(ev, b, M.prizeRanking(b));
       if (navigator.share) navigator.share({ title: ev.name + ' results', text: t }).catch(function () {});
       else window.open(waUrl(t), '_blank', 'noopener');
     };
   }
+
+  /* ───────── past events ───────── */
+  var pastCache = null;
+  function vPast() {
+    var done = S.events.filter(function (e) { return e.status === 'done'; }), off = S.events.filter(function (e) { return e.status === 'cancelled'; });
+    var key = S.gid + done.map(function (e) { return e._id + e.concludedAt + (e.correctedAt || ''); }).join();
+    if (!pastCache || pastCache.key !== key) { var c = pastCache = { key: key, list: null }; M.pastEvents(S.gid, S.events).then(function (l) { c.list = l; render(); }).catch(U.fail); }
+    var l = pastCache.list, h = '<div class="m-head"><div><h1>Past events</h1><p class="muted" style="margin:6px 0 0">' + done.length + ' concluded event' + (done.length === 1 ? '' : 's') + ', newest first</p></div></div>';
+    if (!l) return shell(h + '<p class="muted">Loading…</p>');
+    function val(x, r) { return x.ev.format === 'net' ? 'net ' + C.fmtToPar(r.totals.netToPar) : r.totals.points + ' points'; }
+    return shell(h + (l.length ? '<section class="card" style="padding:8px 6px"><div class="scroll"><table class="t"><thead><tr><th scope="col">Event</th><th scope="col">Date</th><th scope="col">Format</th><th scope="col">Players</th><th scope="col">Winner</th><th scope="col">Second</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead><tbody>' +
+      l.map(function (x) { return '<tr><th scope="row" style="font-weight:500">' + esc(x.ev.name) + '<span class="small muted" style="display:block;font-weight:400">' + esc(x.ev.courseName || '') + '</span></th><td>' + (x.ev.date ? U.fmtDate(x.ev.date) + ' ' + x.ev.date.slice(0, 4) : '-') + '</td><td>' + x.holes + ' holes, ' + formatName(x.ev.format) + '</td><td>' + x.players + '</td>' +
+        [0, 1].map(function (i) { var r = x.top[i]; return '<td>' + (r ? '<b style="font-weight:600">' + esc(r.name) + '</b><span class="small muted" style="display:block">' + val(x, r) + '</span>' : '-') + '</td>'; }).join('') +
+        '<td style="text-align:right"><button class="btn sec" data-results="' + x.ev._id + '">Results</button></td></tr>'; }).join('') + '</tbody></table></div></section>'
+      : '<div class="note">No concluded events yet. An event moves here when its round is finished.</div>') +
+      (off.length ? '<section class="card col"><h2>Cancelled</h2>' + off.map(function (e) { return '<div>' + esc(e.name) + (e.date ? ' · ' + U.fmtDate(e.date) : '') + '</div>'; }).join('') + '</section>' : ''));
+  }
+  function bindPast() { bindSeason(); }
 
   /* ───────── A6b correct a score: the whole leaderboard as one scorecard ───────── */
   function vScores() {
@@ -1018,18 +1036,18 @@
 
   /* ───────── render ───────── */
   var VIEWS = { home: [vHome, bindHome], members: [vMembers, bindMembers], event: [vEvent, bindEvent], 'event/setup': [vEvent, bindEvent], 'event/dates': [vEvent, bindEvent], 'event/open': [vEvent, bindEvent], 'event/new': [vEvent, bindEvent],
-    players: [vPlayers, bindPlayers], flights: [vFlights, bindFlights], live: [vLive, bindLive], scores: [vScores, bindScores], results: [vResults, bindResults], season: [vSeason, bindSeason], settings: [vSettings, bindSettings] };
+    players: [vPlayers, bindPlayers], flights: [vFlights, bindFlights], live: [vLive, bindLive], scores: [vScores, bindScores], results: [vResults, bindResults], past: [vPast, bindPast], season: [vSeason, bindSeason], settings: [vSettings, bindSettings] };
   /* Fields someone is typing in keep their text across live re-renders until saved. */
   var dirty = {};
   document.addEventListener('input', function (e) { var t = e.target; if (t && t.id && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'checkbox' && t.type !== 'file') dirty[t.id] = t.value; }, true);
   function clean() { for (var i = 0; i < arguments.length; i++) delete dirty[arguments[i]]; }
   function cleanAll() { dirty = {}; }
-  var pendingRender = false, lastRoute = null;
+  var pendingRender = false, lastRoute = null, pressed = U.holdWhilePressed(function () { render(); });
   function render() {
     if (S.dragging) { S.renderAfterDrag = true; return; }
     if (pendingRender) return; pendingRender = true;
     requestAnimationFrame(function () {
-      pendingRender = false;
+      pendingRender = false; if (pressed()) return;
       if (S.route !== lastRoute) { cleanAll(); lastRoute = S.route; S.fix = null; }
       var app = $('#app'), act = document.activeElement, focus = act && act.id, selS = act && act.selectionStart, selE = act && act.selectionEnd;
       if (!S.user) { if (!$('#lgo, #eGo')) { app.innerHTML = vSignIn(); bindSignIn(); } return; } // drawn once, so typed text is never lost

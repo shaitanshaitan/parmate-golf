@@ -1,5 +1,6 @@
 # Tests
 
+- `node manager/tests/reopen.test.js`: finish, finish all, reopen, correct and close again and again, 9 and 18 holes; no score may get lost. Serve `manager/` first, as below.
 - `node manager/tests/core.test.js`: WHS and scoring calculations (no dependencies).
 - `manager/tests/e2e.test.js`: full click-through of admin and player pages in local demo mode.
   Serve the `manager/` folder (for example `python3 -m http.server 8765` inside it), then run

@@ -37,8 +37,11 @@
     return true;
   }
   function deepMerge(a, b) {
+    // Same as Firestore's set with merge: an EMPTY map replaces the stored map (it does not merge), and undefined is refused.
     var out = clone(a) || {};
     Object.keys(b).forEach(function (k) {
+      if (b[k] === undefined) throw new Error('Unsupported field value: undefined (' + k + ')');
+      if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && !Object.keys(b[k]).length) { out[k] = {}; return; }
       if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && !b[k].__delete && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) out[k] = deepMerge(out[k], b[k]);
       else if (b[k] && b[k].__delete) delete out[k];
       else out[k] = clone(b[k]);

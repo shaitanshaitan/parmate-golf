@@ -1,0 +1,64 @@
+/* Scores must survive everything an admin or player can do with a round: finish, finish all, reopen, correct, close, again and again.
+ * Run: serve manager/ on :8765, then  node manager/tests/reopen.test.js   (demo mode follows Firestore's merge rules, see db.js) */
+const { chromium } = require('playwright');
+const BASE = process.env.PM_URL || 'http://localhost:8765/';
+let fails = 0; function ok(c, m) { console.log((c ? '  ✓ ' : '  ✗ FAIL ') + m); if (!c) fails++; }
+(async () => {
+  const b = await chromium.launch();
+  for (const holes of [9, 18]) {
+    console.log(holes + ' holes');
+    const c = await b.newContext(); await c.route(/gstatic|googleapis/, r => r.abort()); const errs = [];
+    const A = await c.newPage(); await A.setViewportSize({ width: 1280, height: 850 }); A.on('dialog', d => d.accept()); A.on('pageerror', e => errs.push(e.message));
+    await A.goto(BASE + '?local=1'); await A.fill('#lname', 'Jan de Vries'); await A.click('#lgo'); await A.waitForSelector('#demoGo'); await A.click('#demoGo'); await A.waitForSelector('#newCode');
+    const code = (await A.textContent('.m-head .card div div:nth-child(2)')).trim();
+    const P = await c.newPage(); await P.setViewportSize({ width: 390, height: 844 }); P.on('pageerror', e => errs.push(e.message)); await P.goto(BASE + 'play/?local=1#t'); await P.fill('#ln', 'Mila Bakker'); await P.click('#lgo');
+    await P.waitForSelector('#jc'); await P.fill('#jc', code); await P.fill('#jh', '22.3'); await P.selectOption('#jg', 'F'); await P.click('#jgo'); await A.waitForSelector('[data-approve]'); await A.click('[data-approve]'); await A.waitForTimeout(300);
+    await A.evaluate(async holes => { const S = PMAdminState, M = PMModel, g = S.gid, ev = S.events[0];
+      await M.updateEvent(g, ev._id, Object.assign({ date: '2027-01-16', status: 'open' }, holes === 18 ? { holes: 18, loopName: '18-holes', ctpHoles: [1, 9, 10, 18] } : {}));
+      await PMSeed.demoAnswers(g, ev, S.members); for (const n of ['Jan de Vries', 'Mila Bakker']) await M.answer(g, ev._id, S.members.find(m => m.name === n), 'in');
+      await M.addGuest(g, ev._id, { name: 'Guest Tom', hcp: 18, gender: 'M' }); }, holes);
+    await A.evaluate(() => { location.hash = 'flights'; }); await A.waitForSelector('#fDraw'); await A.waitForTimeout(300); await A.click('#fDraw'); await A.waitForSelector('#fPub'); await A.waitForTimeout(300); await A.click('#fPub'); await A.waitForSelector('#sim3');
+    await P.waitForSelector('#claim'); ok(await P.$('a.btn[href="#board"]') !== null, 'live card has View leaderboard');
+    await P.click('#claim'); await P.waitForSelector('.keypad');
+    const snap = () => A.evaluate(() => { const S = PMAdminState; return S.scores.map(s => s._id + ':' + Object.keys(s.h).sort((a, b) => a - b).map(k => k + '=' + s.h[k]).join()).sort().join('|'); });
+    const count = () => A.evaluate(() => PMAdminState.scores.reduce((n, s) => n + Object.keys(s.h).length, 0));
+    let pins = 0, n = 0;
+    while (n++ < 130) { // the member scores the whole flight
+      const k = await P.evaluate(() => document.querySelector('.keypad') ? 's' : document.querySelector('#pinWho') ? 'p' : ''); if (!k) { await P.waitForTimeout(120); if (!(await P.$('.keypad, #pinWho'))) break; continue; }
+      if (k === 'p') { pins++; await P.selectOption('#pinWho', { label: 'Mila Bakker' }); await P.click('#pinM'); await P.keyboard.type('2'); await A.evaluate(() => PMModel.feed(PMAdminState.gid, PMAdminState.ev._id, 'info', 'something happens')); await P.waitForTimeout(120); await P.keyboard.type(pins % 2 ? ',5' : '.45'); await P.click('#pinGo'); await P.waitForTimeout(80); continue; }
+      const t = await P.$eval('.sheet', s => s.innerText), par = +/par (\d+)/.exec(t)[1]; await P.click(`.keypad [data-k="${par + [0, 1, 2, 1, -1][n % 5]}"]`); await P.waitForTimeout(40);
+    }
+    const pv = await A.evaluate(() => PMAdminState.pins.map(p => p.metres)); ok(pv.length === pins && pv.every(v => v === 2.5 || v === 2.45), 'distances keep their decimals, also when the page refreshes while typing: ' + pv.join(', '));
+    await P.click('[data-view="points"]'); await P.waitForFunction(() => document.querySelector('table.sc .pts'));
+    const cmp = await P.evaluate(() => { const t = document.querySelector('table.sc'), foot = [...t.tFoot.rows[0].cells].slice(3).map(c => +c.innerText); return { foot, sum: foot.map((_, i) => [...t.querySelectorAll('tbody tr:not(.sum)')].reduce((a, r) => a + parseInt((r.cells[3 + i].querySelector('.pts') || { firstChild: { nodeValue: 0 } }).firstChild.nodeValue || 0, 10), 0)), rows: t.tFoot.rows.length }; });
+    const mgr = await A.evaluate(() => { const S = PMAdminState, f = S.flights.find(x => x.scorerUid); const lp = PMModel.loopOf(S.evCourse, S.ev), bd = PMModel.board(S.ev, lp, S.entries, S.scores, PMModel.opts(S.ev, S.evCourse, lp)); return f.entryIds.map(id => bd.all.find(r => r.id === id).totals.points); });
+    ok(cmp.rows === 1 && cmp.foot.join() === cmp.sum.join() && cmp.foot.join() === mgr.join(), 'Stableford tab: holes add up to the total and match the manager: ' + cmp.foot.join(', '));
+    await P.click('#finish'); await P.click('#finYes'); await P.waitForFunction(() => document.body.innerText.includes('Flight finished'));
+    const mine = await P.evaluate(() => PMPlayerState.flights.find(f => f.scorerUid).entryIds);
+    const own = async () => A.evaluate(ids => ids.map(id => JSON.stringify(PMAdminState.scores.find(s => s._id === id).h)).join(), mine), before = await own();
+    await A.click('#sim3'); await A.waitForTimeout(250); const three = await snap(); await A.click('#sim3'); await A.waitForTimeout(250); const six = await snap();
+    ok(three.split('|').every((x, i) => six.split('|')[i].startsWith(x)), 'playing 3 more demo holes keeps the earlier ones');
+    ok(await P.$('.badge') !== null && /birdied|eagle| m on hole/.test(await A.evaluate(() => PMAdminState.feed.filter(f => f.by === 'demo').map(f => f.text).join() + PMAdminState.feed.map(f => f.text).join())), 'bell shows new messages, demo flights report birdies and closest to the pin');
+    await A.click('#simReal'); await A.waitForSelector('#reopen'); await A.waitForTimeout(200);
+    ok(await own() === before, 'finish all flights keeps every score the member entered');
+    const full = await count(), players = await A.evaluate(() => PMAdminState.entries.filter(e => e.answer === 'in').length); ok(full === players * holes, 'every player has all holes: ' + full);
+    let want = await snap();
+    for (let r = 1; r <= 4; r++) { // again and again, each time another route
+      await A.click('#reopen'); await A.waitForSelector('#closeAgain'); await A.waitForTimeout(200); ok(await snap() === want, `reopen ${r}: nothing lost`);
+      await P.goto(BASE + 'play/?local=1#board'); await P.goto(BASE + 'play/?local=1#card'); await P.waitForSelector('[data-view="strokes"]'); await P.click('[data-view="strokes"]'); await P.waitForFunction(() => document.querySelectorAll('[data-cell]').length);
+      ok(await P.$$eval('[data-cell].empty', e => e.length) === 0, `reopen ${r}: the member's scorecard is full`);
+      const cell = `${mine[0]}:${r + 1}`, old = await A.evaluate(([id, h]) => PMAdminState.scores.find(s => s._id === id).h[h], [mine[0], r + 1]); await P.click(`[data-cell="${cell}"]`); const nv = old === 7 ? 6 : 7; await P.click(`.keypad [data-k="${nv}"]`); await P.waitForTimeout(200); if (await P.$('#kClose')) await P.click('#kClose');
+      if (await P.$('#pinSkip')) await P.click('#pinSkip');
+      want = await snap(); ok(await A.evaluate(([id, h]) => PMAdminState.scores.find(s => s._id === id).h[h], [mine[0], r + 1]) === nv, `reopen ${r}: the correction is in`);
+      if (r === 2) { await P.click('#finish'); await P.click('#finYes'); await P.waitForTimeout(200); ok(await A.evaluate(() => PMAdminState.ev.status) === 'live', 'finishing the flight again keeps the round open for the admin'); }
+      if (r === 3) { await A.click('#simReal'); } else await A.click('#closeAgain');
+      await A.waitForSelector('#reopen'); await A.waitForTimeout(200); ok(await snap() === want && await count() === full, `close ${r}${r === 3 ? ' with finish all flights' : ''}: all scores kept`);
+    }
+    await A.reload(); await A.waitForFunction(() => window.PMAdminState && PMAdminState.scores.length); ok(await snap() === want, 'still there after reloading the manager');
+    await P.goto(BASE + 'play/?local=1#board'); await P.reload(); await P.waitForSelector('.lb-row'); const bt = await P.innerText('main'); ok(/Birdies/.test(bt) && /Closest to the pin/.test(bt) && !/not started/.test(bt), 'member leaderboard complete, with birdies and closest to the pin');
+    await A.click('a[href="#past"]'); await A.waitForSelector('[data-results]'); await A.click('a[href="#event"]'); await A.click('a[href="#event/new"]'); await A.waitForSelector('#neGo'); await A.click('#neGo'); await A.waitForSelector('#evName');
+    await A.click('a[href="#past"]'); await A.waitForSelector('[data-results]'); ok(await A.$$eval('table.t tbody tr', t => t.length) === 1, 'past events lists the concluded event while a new one is being planned'); await A.click('[data-results]'); await A.waitForSelector('#share'); ok(await snap() === want, 'results of the past event open');
+    ok(!errs.length, 'no page errors ' + errs.join('|')); await c.close();
+  }
+  await b.close(); console.log(fails ? fails + ' FAILED' : '\nAll reopen checks passed'); process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

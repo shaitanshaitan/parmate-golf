@@ -60,7 +60,8 @@
      *  real flights, filling only the holes that are still empty (scores already entered are kept). */
     playOtherFlights: function (gid, ev, loop, entries, flights, upTo, opts) {
       opts = opts || {}; var have = {}; (opts.scores || []).forEach(function (sc) { have[sc._id] = sc.h || {}; });
-      var ops = [], uid = (D.auth.current() || {}).uid || 'demo';
+      var ops = [], uid = (D.auth.current() || {}).uid || 'demo', base0 = M.E(gid, ev._id), pins = {};
+      function news(type, text) { ops.push({ type: 'set', path: base0 + '/feed/' + D.newId(), data: { type: type, text: text, at: D.now(), by: 'demo' } }); }
       flights.forEach(function (f) {
         if (!isDemoFlight(f) && !opts.includeReal) return; // a real player scores this flight
         var n = Math.min(loop.holes, upTo || loop.holes);
@@ -68,15 +69,20 @@
           var e = entries.filter(function (x) { return x._id === id; })[0]; if (!e) return;
           var tee = C.teeFor(loop, e.gender, e.tee), ph = C.playingHandicap(e.hcp, tee, loop.holes) || 0;
           var st = C.strokesPerHole(ph, loop.indexPerHole), h = {}, by = {};
+          var plays = C.holesPlayed(loop, loop.holes === 18 ? e.nine : null);
           for (var k = 1; k <= n; k++) {
+            if (plays.indexOf(k) < 0) continue;
             if (have[id] && have[id][String(k)] != null) continue;
             var r = Math.random(), base = loop.parPerHole[k - 1] + st[k - 1];
             h[String(k)] = Math.max(1, base + (r < 0.12 ? -1 : r < 0.55 ? 0 : r < 0.85 ? 1 : 2)); by[String(k)] = uid;
+            if (!e.guest && h[String(k)] < loop.parPerHole[k - 1]) news('birdie', e.name + (h[String(k)] <= loop.parPerHole[k - 1] - 2 ? ' made an eagle' : ' birdied') + ' hole ' + k);
+            if (!e.guest && (ev.ctpHoles || []).indexOf(k) >= 0 && Math.random() < 0.5) { var mt = Math.round((1.5 + Math.random() * 9) * 10) / 10; if (!pins[k] || mt < pins[k].metres) pins[k] = { entryId: id, name: e.name, metres: mt, flightId: f._id }; }
           }
+          if (!Object.keys(h).length) return; // nothing new: an empty map would wipe the scores already there
           ops.push({ type: 'set', path: M.E(gid, ev._id) + '/scores/' + id, data: { flightId: f._id, h: h, by: by, updatedAt: D.now() }, merge: true });
         });
       });
-      return D.batch(ops);
+      return (ops.length ? D.batch(ops) : Promise.resolve()).then(function () { return Promise.all(Object.keys(pins).map(function (k) { return M.setPin(gid, ev._id, +k, pins[k]); })); });
     }
   };
   window.PMSeed = S;

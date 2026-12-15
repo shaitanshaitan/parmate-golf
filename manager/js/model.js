@@ -260,7 +260,21 @@
         });
       });
     },
-    feed: function (gid, eid, type, text) { return D.add(E(gid, eid) + '/feed', { type: type, text: text, at: D.now() }); },
+    feed: function (gid, eid, type, text) { return D.add(E(gid, eid) + '/feed', { type: type, text: text, at: D.now(), by: (D.auth.current() || {}).uid || null }); },
+    /** "2.5", "2,5", "2,45 m" → 2.5 / 2.45 (metres, at most two decimals); anything unclear → null, never a guess. */
+    parseMetres: function (t) {
+      var m = /^(\d{1,3})(?:[.,·'’](\d{1,2}))?$/.exec(String(t || '').toLowerCase().replace(/\s|meters?|metres?|m$/g, ''));
+      return m ? +(m[1] + '.' + (m[2] || '0')) : null;
+    },
+    /** Concluded events with players, winner and runner up, newest first (Past events in the manager). */
+    pastEvents: function (gid, events) {
+      return Promise.all(events.filter(function (e) { return e.status === 'done'; }).map(function (ev) {
+        return Promise.all([D.list(E(gid, ev._id) + '/entries'), D.list(E(gid, ev._id) + '/scores'), loadCourse(ev.courseId)]).then(function (r) {
+          var lp = loopOf(r[2], ev), b = M.board(ev, lp, r[0], r[1], M.opts(ev, r[2], lp));
+          return { ev: ev, holes: lp.holes, players: b.all.length, top: M.prizeRanking(b).slice(0, 3) };
+        });
+      })).then(function (l) { return l.sort(function (a, b) { return (b.ev.date || '') < (a.ev.date || '') ? -1 : (b.ev.date || '') > (a.ev.date || '') ? 1 : (b.ev.concludedAt || 0) - (a.ev.concludedAt || 0); }); });
+    },
     conclude: function (gid, eid) { return D.update(E(gid, eid), { status: 'done', concludedAt: D.now() }); },
     /** Reopen a concluded round for corrections: every flight can change scores again, and the round does not
      *  conclude on its own any more (all holes are already in); the admin closes it with closeAgain. */

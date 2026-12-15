@@ -23,7 +23,13 @@
       clearTimeout(t);
       S.pending = S.pending.filter(function (p) { return p !== item && !(p.eid === item.eid && p.entryId === item.entryId && p.hole === item.hole && p.v === item.v); });
       savePending(); if (!S.pending.length && S.syncWarn) { S.syncWarn = false; U.toast('All scores synced'); } render();
-    }).catch(function (e) { clearTimeout(t); S.syncWarn = true; render(); console.warn('score not synced', e); });
+    }).catch(function (e) {
+      clearTimeout(t); console.warn('score not synced', e);
+      if (/permission/i.test((e && (e.code || e.message)) || '')) { // the round is closed: keeping it would overwrite a later correction
+        S.pending = S.pending.filter(function (p) { return p !== item; }); savePending(); U.toast('Score not saved: the round is closed', true);
+      } else S.syncWarn = true;
+      render();
+    });
   }
   function flushAll() { S.pending.slice().forEach(flushOne); }
   window.addEventListener('online', flushAll);
@@ -80,8 +86,16 @@
     S.unE.push(D.watchCol(b + '/flights', function (l) { S.flights = l.sort(function (x, y) { return x.no - y.no; }); render(); }));
     S.unE.push(D.watchCol(b + '/scores', function (l) { S.scores = l; render(); }));
     S.unE.push(D.watchCol(b + '/pins', function (l) { S.pins = l; render(); }));
-    S.unE.push(D.watchCol(b + '/feed', function (l) { S.feed = l.sort(function (x, y) { return y.at - x.at; }); render(); }));
+    S.unE.push(D.watchCol(b + '/feed', function (l) { S.feed = l.sort(function (x, y) { return y.at - x.at; }); newsToast(eid); render(); }));
     S.unE.push(D.watchDoc(b + '/availability/' + S.user.uid, function (a) { S.myAvail = a; render(); }));
+  }
+  /** Bell: how many messages are new since the bell was last opened, and a short message when one comes in. */
+  function seenAt() { try { return +localStorage.getItem('pm_seen_' + S.user.uid + '_' + (S.ev ? S.ev._id : '')) || 0; } catch (e) { return 0; } }
+  function unread() { if (!S.ev || !S.user) return 0; var t = seenAt(); return S.feed.filter(function (f) { return f.at > t && f.by !== S.user.uid; }).length; }
+  function newsToast(eid) {
+    var top = S.feed[0]; if (!top) return;
+    if (S.newsEid === eid && top.at > S.newsAt && top.by !== S.user.uid && S.route !== 'feed') U.toast((top.type === 'birdie' ? '🐦 ' : top.type === 'pin' ? '📍 ' : '') + top.text);
+    S.newsEid = eid; S.newsAt = top.at;
   }
   function loadEvCourse() {
     var id = (S.ev && S.ev.courseId) || (S.group && S.group.courseId); if (!id) return;
@@ -131,7 +145,7 @@
   /** The real app's header. Items outside Tournaments are there for the look; they say so when clicked (data-off). */
   function appHead() {
     return '<div class="pa-head"><a class="pa-logo" href="#home"><img src="img/crown.png" alt="">Parmate</a><div class="pa-icons">' +
-      '<button class="pa-ic" data-off aria-label="Add buddy">' + svg('buddy', 18) + '</button><button class="pa-ic" id="bell" aria-label="Notifications">' + svg('bell', 18) + '</button>' +
+      '<button class="pa-ic" data-off aria-label="Add buddy">' + svg('buddy', 18) + '</button><button class="pa-ic" id="bell" aria-label="Notifications' + (unread() ? ', ' + unread() + ' new' : '') + '">' + svg('bell', 18) + (unread() ? '<b class="badge">' + Math.min(99, unread()) + '</b>' : '') + '</button>' +
       '<button class="pa-ic" id="menuGo" aria-label="Menu">' + svg('menu', 18) + '</button></div></div>';
   }
   function dock() {
@@ -142,7 +156,7 @@
   function head(title, sub, back, tabs) {
     return '<div class="pa-top">' + U.testbar() + appHead() + '<div class="pa-title"><h1>' + esc(title) + '</h1><a class="pa-back" href="#' + (back || 'home') + '">BACK</a></div></div>' +
       (tabs ? '<nav class="pa-tabs" aria-label="Group">' + [['group', 'Events'], ['board', 'Leaderboard'], ['season', 'Season']].map(function (t) {
-        return '<a href="#' + t[0] + '" class="' + (S.route === t[0] ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</nav>' : '') +
+        return '<a href="#' + t[0] + '" class="' + (S.route === t[0] || (t[0] === 'group' && S.route === 'card') ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</nav>' : '') +
       (sub ? '<div class="pa-sub">' + sub + '</div>' : '');
   }
   function page(h, body, cls) { return '<div class="p-shell">' + h + '<main class="p-main' + (cls ? ' ' + cls : '') + '">' + body + '</main>' + dock() + '</div>' + (S.sheet ? sheetHtml() : '') + (S.menuOpen ? menuHtml() : ''); }
@@ -215,12 +229,19 @@
     return page(head(g.name || 'Group', esc((ev && ev.courseName) || g.courseName || ''), 't', true), body);
   }
   function evLine(ev) { return esc(ev.courseName || '') + ' · ' + (ev.holes || 9) + ' holes · ' + (ev.format === 'net' ? 'Net strokeplay' : 'Stableford') + ((ev.ctpHoles || []).length ? ' · closest to the pin ' + ev.ctpHoles.join(', ') : '') + (ev.cap != null && ev.cap !== '' ? ' · max handicap ' + ev.cap : ''); }
+  /** Date poll: choose dates, then Send. Sent without dates means "I can't play on these dates"; registering later stays possible. */
+  function pollSel(ev) { if (!S.poll || S.poll.eid !== ev._id) S.poll = { eid: ev._id, sel: null, open: null }; return S.poll.sel || (S.myAvail && S.myAvail.dates) || []; }
   function pollCard(ev) {
-    var mine = (S.myAvail && S.myAvail.dates) || [];
-    return '<div class="p-card col"><span class="pill gold" style="align-self:flex-start">DATE POLL</span><h2>' + esc(ev.name) + '</h2><div class="small muted">' + evLine(ev) + '</div>' +
-      '<p style="margin:0">Which dates can you play? Click all that work.' + (ev.answerBy ? ' Answer before ' + esc(ev.answerBy) + '.' : '') + '</p>' +
-      (ev.pollDates || []).map(function (d) { var on = mine.indexOf(d) >= 0; return '<button class="datebtn' + (on ? ' on' : '') + '" data-date="' + d + '"><span>' + U.fmtDate(d) + '</span><b>' + (on ? '✓ I can' : '') + '</b></button>'; }).join('') +
-      '<div class="small muted">' + (S.myAvail ? 'Saved. You can change this until the organizer fixes the date.' : 'Not answered yet.') + '</div></div>';
+    var sel = pollSel(ev).filter(function (d) { return (ev.pollDates || []).indexOf(d) >= 0; }), saved = S.myAvail ? (S.myAvail.dates || []) : null;
+    var changed = !saved || (S.poll.sel && S.poll.sel.slice().sort().join() !== saved.slice().sort().join()), open = S.poll.open == null ? !saved : S.poll.open;
+    var sentLine = saved ? (saved.length ? 'You can play: ' + saved.map(U.fmtDate).join(', ') : 'You can\'t play on these dates') : '';
+    return '<div class="p-card col"><button class="foldhead" id="pollFold" aria-expanded="' + open + '"><span class="col" style="gap:8px"><span class="row" style="gap:8px"><span class="pill gold">DATE POLL</span>' + (saved && !changed ? '<span class="pill">✓ SENT</span>' : '') + '</span><b>' + esc(ev.name) + '</b></span><i aria-hidden="true">' + (open ? '▴' : '▾') + '</i></button>' +
+      (saved ? '<div class="ok"><b>Your answer is sent.</b> ' + sentLine + '.' + (open ? '' : ' Open this to change it.') + '</div>' : open ? '' : '<div class="note">You have not answered yet.</div>') +
+      (!open ? '' : '<div class="small muted">' + evLine(ev) + '</div>' +
+        '<p style="margin:0"><b>Click the dates you can play, then click Send.</b>' + (ev.answerBy ? ' Answer before ' + esc(ev.answerBy) + '.' : '') + ' Can\'t play on any of them? Send without a date. You can still register later if it turns out you can play.</p>' +
+        (ev.pollDates || []).map(function (d) { var on = sel.indexOf(d) >= 0; return '<button class="datebtn' + (on ? ' on' : '') + '" data-date="' + d + '" aria-pressed="' + on + '"><span>' + U.fmtDate(d) + '</span><b>' + (on ? '✓ I can' : '') + '</b></button>'; }).join('') +
+        '<button class="btn big" id="pollSend"' + (changed ? '' : ' disabled') + '>' + (!changed ? '✓ Sent' : saved ? 'Send changes' : sel.length ? 'Send ' + sel.length + (sel.length === 1 ? ' date' : ' dates') : 'Send: I can\'t play') + '</button>' +
+        '<div class="small muted">' + (changed ? (saved ? 'Your changes are not sent yet.' : 'Not sent yet.') : 'You can change this until the organizer picks the date.') + '</div>') + '</div>';
   }
   function registerCard(ev) {
     var e = myEntry(), ans = e ? e.answer : null, drawn = S.flights.length > 0;
@@ -248,7 +269,7 @@
     if (!e || e.answer !== 'in' || !f) return '<div class="p-card col"><span class="pill">LIVE</span><h2>' + esc(ev.name) + '</h2><p class="muted" style="margin:0">You are not playing this round. Follow it on the leaderboard.</p><a class="btn" href="#board">Leaderboard</a></div>';
     var t = C.playerTotals(e, loop(), mergedScores()[e._id], opts());
     return '<div class="p-card col" style="background:var(--deep);color:#fff;border:none"><span class="pill gold" style="align-self:flex-start">LIVE</span><h2 style="color:#fff">' + esc(ev.name) + '</h2>' +
-      '<div class="small">Thru ' + t.thru + ' · ' + (ev.format === 'net' ? 'net ' + C.fmtToPar(t.netToPar) : t.points + ' points') + '</div></div>' + flightCard(f, true);
+      '<div class="small">Thru ' + t.thru + ' · ' + (ev.format === 'net' ? 'net ' + C.fmtToPar(t.netToPar) : t.points + ' points') + '</div><a class="btn gold" href="#board">View leaderboard</a></div>' + flightCard(f, true);
   }
   function doneCard(ev) {
     var lp = loop(); if (!lp) return '';
@@ -292,7 +313,7 @@
     function cell(p, k) {
       var g = ms[p.e._id] ? ms[p.e._id][String(k)] : null, ph = p.t.perHole[k - 1], par = lp.parPerHole[k - 1], st = p.t.strokes[k - 1];
       var shown = view === 'points' ? (ph ? ph.points : null) : g;
-      var label = g == null ? (canEdit && k === cur ? '<span class="plus">+</span>' : canEdit ? '<span class="nx">+</span>' : '') : view === 'points' ? shown : g === 0 ? '–' : (g <= par - 1 ? '<span class="birdie">' + g + '</span>' : g);
+      var label = g == null ? (canEdit && k === cur ? '<span class="plus">+</span>' : canEdit ? '<span class="nx">+</span>' : '') : view === 'points' ? '<span class="pts">' + shown + '<small>' + (g === 0 ? 'picked up' : g) + '</small></span>' : g === 0 ? '–' : (g <= par - 1 ? '<span class="birdie">' + g + '</span>' : g);
       var dots = st ? '<span class="dots" aria-hidden="true">' + '•'.repeat(Math.abs(st)) + '</span>' : '';
       var by = ms[p.e._id] && S.scores.filter(function (x) { return x._id === p.e._id; })[0], who = by && by.by && by.by[String(k)];
       var fix = by && by.fix && by.fix[String(k)], other = fix ? fix.name : who && f.scorerUid && who !== f.scorerUid ? nameOf(who) : null;
@@ -317,8 +338,8 @@
       if (is18 && k === 9) rows += sumRow('Out', 1, 9);
     }
     if (is18) rows += sumRow('In', 10, 18);
-    var foot = '<tr><th scope="row" style="font-size:12px">' + (miss.length ? 'Thru ' + (cur ? cur - 1 : lp.holes) : 'Total') + '</th><td></td><td>' + lp.par + '</td>' + players.map(function (p) { return '<td>' + (p.t.gross || '') + '</td>'; }).join('') + '</tr>' +
-      '<tr><th scope="row" style="font-size:12px;color:var(--brand)">' + (ev.format === 'net' ? 'Net' : 'Points') + '</th><td></td><td></td>' + players.map(function (p) { return '<td style="color:var(--brand)">' + (ev.format === 'net' ? C.fmtToPar(p.t.netToPar) : p.t.points) + '</td>'; }).join('') + '</tr>';
+    var foot = '<tr><th scope="row" style="font-size:12px">' + (view === 'points' ? 'Points' : miss.length ? 'Thru ' + (cur ? cur - 1 : lp.holes) : 'Total') + '</th><td></td><td>' + lp.par + '</td>' + (view === 'points' ? players.map(function (p) { return '<td style="color:var(--brand)">' + p.t.points + '</td>'; }).join('') + '</tr>' : players.map(function (p) { return '<td>' + (p.t.gross || '') + '</td>'; }).join('') + '</tr>' +
+      '<tr><th scope="row" style="font-size:12px;color:var(--brand)">' + (ev.format === 'net' ? 'Net' : 'Points') + '</th><td></td><td></td>' + players.map(function (p) { return '<td style="color:var(--brand)">' + (ev.format === 'net' ? C.fmtToPar(p.t.netToPar) : p.t.points) + '</td>'; }).join('') + '</tr>');
     var banner = S.syncWarn && S.pending.length ? '<div class="note" role="status">' + S.pending.length + ' score' + (S.pending.length === 1 ? '' : 's') + ' not synced yet. They are kept on this phone and sent when you have signal.</div>' : '';
     var idle = f.scorerUid && !isScorer ? scorerIdleMs(f) + (S.fakeIdle || 0) : 0;
     var top = isScorer ? '' : !f.scorerUid ? '<div class="p-card col"><b>Nobody keeps score for this flight yet</b><button class="btn big" id="claim">I\'ll keep score</button></div>'
@@ -331,13 +352,14 @@
       '<div class="small" style="opacity:.85">The round closes by itself when the last flight is in. Is a score wrong? Ask the organizer to correct it.</div><a class="btn gold" href="#board">See leaderboard</a></div>' : '';
     var pinList = (ev.ctpHoles || []).map(function (h) { var p = S.pins.filter(function (x) { return String(x._id) === String(h); })[0], e9 = p && entryById(p.entryId);
       return '<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span>Pin hole ' + h + (p ? ' · leader <b>' + esc(p.name) + '</b>' + (e9 && e9.nine && is18 ? ' <span class="small" style="color:var(--goldink)">9 holes</span>' : '') : ' · <span class="muted">asked when you enter its scores</span>') + '</span><b>' + (p ? p.metres + ' m' : '') + '</b></div>'; }).join('');
-    return page(head(ev.courseName || 'Scorecard', esc(ev.name) + ' · Flight ' + f.no + ' · ' + lp.holes + ' holes', 'group'),
+    return page(head(ev.courseName || 'Scorecard', esc(ev.name) + ' · Flight ' + f.no + ' · ' + lp.holes + ' holes', 'group', true),
       banner + top + fin +
-      '<div class="row" style="flex-wrap:nowrap"><div class="chips"><button class="chip' + (view === 'strokes' ? ' on' : '') + '" data-view="strokes">Strokes</button><button class="chip' + (view === 'points' ? ' on' : '') + '" data-view="points">Points</button></div>' +
+      '<div class="row" style="flex-wrap:nowrap"><div class="chips"><button class="chip' + (view === 'strokes' ? ' on' : '') + '" data-view="strokes">Strokes</button><button class="chip' + (view === 'points' ? ' on' : '') + '" data-view="points">Stableford</button></div>' +
       '<span class="small muted" style="margin-left:auto">' + (S.pending.length ? S.pending.length + ' to sync' : 'All synced') + '</span></div>' +
       players.filter(function (p) { return p.t.nine; }).map(function (p) { return '<div class="ok small"><b>' + esc(p.e.name) + ' plays the ' + p.t.nine + ' 9.</b> ' + (p.t.nine === 'back' ? 'Joins the flight at hole 10. ' : '') + 'Not ranked, but plays for closest to the pin and birdies.</div>'; }).join('') +
       '<div class="p-card" style="padding:8px 4px"><table class="sc"><thead>' + head1 + '</thead><tbody>' + rows + '</tbody><tfoot>' + foot + '</tfoot></table></div>' +
       (pinList ? '<div class="p-card col" style="gap:6px;font-size:14px">' + pinList + '</div>' : '') +
+      (view === 'points' ? '<div class="small muted">Big number = Stableford points for that hole, small number = strokes.</div>' : '') +
       '<div class="small muted">• = handicap stroke on that hole. Gold hole = closest to the pin. ✎ = changed by another player or the organizer.</div>' +
       (isScorer && !f.finishedAt ? '<button class="btn big" id="finish">Finish round</button>' : ''));
   }
@@ -362,7 +384,7 @@
         '<div class="small muted">' + (cur ? 'Current leader: ' + esc(cur.name) + ', ' + cur.metres + ' m' : 'No one on the green yet.') + '</div>' +
         '<div class="field"><label for="pinWho">Who is closest in your flight?</label><select id="pinWho"><option value="">Nobody on the green</option>' +
         who.filter(function (id) { var e = entryById(id); return e && !e.guest; }).map(function (id) { return '<option value="' + id + '">' + esc(entryById(id).name) + '</option>'; }).join('') + '</select></div>' +
-        '<div class="field"><label for="pinM">Distance to the pin</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input id="pinM" inputmode="decimal" placeholder="e.g. 2.4" style="flex:1;min-width:0"><span>metres</span></div></div>' +
+        '<div class="field"><label for="pinM">Distance to the pin</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input id="pinM" inputmode="decimal" placeholder="e.g. 2.4" style="flex:1;min-width:0"><span>metres</span></div><span class="small muted" id="pinSay" aria-live="polite">With a dot or a comma, for example 2.5 or 2,5</span></div>' +
         '<div class="row" style="flex-wrap:nowrap"><button class="btn sec big" id="pinSkip">Skip</button><button class="btn big" id="pinGo">Save</button></div></div></div>';
     }
     var par = lp.parPerHole[sh.hole - 1], ms = mergedScores(), val = ms[sh.entryId] ? ms[sh.entryId][String(sh.hole)] : null;
@@ -417,17 +439,21 @@
     var list = ranked.map(function (r) { return line(r, r.pos); }).join('') + b.waiting.filter(function (r) { return !r.nine; }).map(function (r) { return '<div class="lb-row"><b style="width:26px" class="muted">-</b>' + U.av(r.name, 32) + '<div style="flex:1"><div style="font-weight:500">' + esc(r.name) + '</div><div class="small muted">not started</div></div></div>'; }).join('');
     var nineList = nines.map(function (r) { return line(r, null); }).join('');
     var pins = (ev.ctpHoles || []).map(function (h) { var p = S.pins.filter(function (x) { return String(x._id) === String(h); })[0]; return '<div class="row" style="justify-content:space-between"><span>📍 Hole ' + h + '</span><b>' + (p ? esc(p.name) + ' · ' + p.metres + ' m' : '<span class="muted" style="font-weight:400">open</span>') + '</b></div>'; }).join('');
+    var birdies = b.all.filter(function (r) { return !r.guest && r.totals.birdies.length; }).map(function (r) { return '<div class="row" style="justify-content:space-between"><span>🐦 ' + esc(r.name) + '</span><b>hole ' + r.totals.birdies.join(', ') + '</b></div>'; }).join('');
     return page(head(S.group ? S.group.name : '', esc(ev.name) + (ev.status === 'done' ? ' · final' : ' · live'), 't', true),
       '<div class="chips">' + [['stableford', 'Stableford'], ['net', 'Net'], ['gross', 'Gross']].map(function (x) { return '<button class="chip' + (fmt === x[0] ? ' on' : '') + '" data-bf="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<div class="p-card" style="padding:4px 0">' + list + '</div>' +
       (nineList ? '<h2 style="margin:4px 2px 0;font-size:16px">9 holes (not ranked)</h2><div class="p-card" style="padding:4px 0">' + nineList + '</div>' : '') +
       (pins ? '<div class="p-card col"><h3>Closest to the pin</h3>' + pins + '</div>' : '') +
+      '<div class="p-card col"><h3>Birdies</h3>' + (birdies || '<span class="muted">None yet</span>') + '</div>' +
+      (ev.status === 'live' && myFlight() ? '<a class="btn big" href="#card">' + (myFlight().finishedAt ? 'View scorecard' : 'Back to scorecard') + '</a>' : '') +
       (ev.status === 'done' ? '<div class="small muted">Guests are shown but do not win prizes.</div>' : ''));
   }
 
   /* P11 notifications */
   function vFeed() {
     var ev = S.ev, notes = [];
+    if (ev && S.feed.length) { try { localStorage.setItem('pm_seen_' + S.user.uid + '_' + ev._id, String(Math.max(seenAt(), S.feed[0].at))); } catch (e) {} }
     if (ev) {
       notes = S.feed.map(function (f) { return { at: f.at, text: f.text, type: f.type }; });
       if (!S.feed.some(function (f) { return /^New event/.test(f.text); })) notes.push({ at: ev.invitedAt || ev.createdAt, text: 'New event: ' + ev.name + '. Mark the dates you can play.', type: 'info' });
@@ -522,24 +548,33 @@
         .catch(function (e) { q('#jgo').disabled = false; console.warn('join', e); U.toast(/not found/i.test(e.message) ? (D.mode === 'local' ? 'Code not found. This phone or browser is in demo mode: open the page without ?local=1' : 'Code not found. Check the code on Group home. Is the manager signed in with an email address, not in demo mode?') : /permission/i.test(e.message) ? 'The code is right, but the test database refused the request. Are the newest Firebase rules published?' : e.message, true); });
     };
     all('[data-date]').forEach(function (b) { b.onclick = function () {
-      var mine = ((S.myAvail && S.myAvail.dates) || []).slice(), d = b.dataset.date, i = mine.indexOf(d); if (i >= 0) mine.splice(i, 1); else mine.push(d);
-      M.setAvailability(S.gid, S.ev._id, S.user.uid, S.me.name, mine.sort()).catch(U.fail);
+      var mine = pollSel(S.ev).slice(), d = b.dataset.date, i = mine.indexOf(d); if (i >= 0) mine.splice(i, 1); else mine.push(d);
+      S.poll.sel = mine.sort(); S.poll.open = true; render();
     }; });
+    if (q('#pollFold')) q('#pollFold').onclick = function () { S.poll.open = this.getAttribute('aria-expanded') !== 'true'; render(); };
+    if (q('#pollSend')) q('#pollSend').onclick = function () {
+      var ev = S.ev, mine = pollSel(ev).filter(function (d) { return (ev.pollDates || []).indexOf(d) >= 0; }); this.disabled = true;
+      M.setAvailability(S.gid, ev._id, S.user.uid, S.me.name, mine).then(function () {
+        S.myAvail = { dates: mine }; S.poll = { eid: ev._id, sel: null, open: false }; U.toast(mine.length ? 'Sent: the organizer has your dates' : 'Sent: you can\'t play on these dates'); render(); window.scrollTo(0, 0);
+      }).catch(function (e) { U.fail(e); drawn.html = null; render(); });
+    };
     if (q('#in')) q('#in').onclick = function () { M.answer(S.gid, S.ev._id, Object.assign({ _id: S.user.uid }, S.me), 'in').then(function () { U.toast('You are in'); }).catch(U.fail); };
     if (q('#out')) q('#out').onclick = function () { M.answer(S.gid, S.ev._id, Object.assign({ _id: S.user.uid }, S.me), 'out').catch(U.fail); };
     if (q('#claim')) q('#claim').onclick = function () { var f = myFlight(); M.claimScorer(S.gid, S.ev._id, f._id, { uid: S.user.uid, displayName: S.me.name }).then(function () { S.openFirst = true; if (S.route === 'card') render(); else go('card'); }).catch(U.fail); };
     if (q('#takeover')) q('#takeover').onclick = function () { var f = myFlight(); S.fakeIdle = 0; M.claimScorer(S.gid, S.ev._id, f._id, { uid: S.user.uid, displayName: S.me.name }).then(function () { U.toast('You keep score now'); S.openFirst = true; render(); }).catch(U.fail); };
     all('[data-cell]').forEach(function (b) { b.onclick = function () { var p = b.dataset.cell.split(':'); S.sheet = { kind: 'score', entryId: p[0], hole: +p[1] }; render(); }; });
-    all('[data-k]').forEach(function (b) { b.onclick = function () { enter(S.sheet.entryId, S.sheet.hole, +b.dataset.k); }; });
+    var shown = S.sheet; // the player and hole this keypad was drawn for
+    all('[data-k]').forEach(function (b) { b.onclick = function () { if (S.sheet === shown) enter(shown.entryId, shown.hole, +b.dataset.k); }; });
     if (q('#kClose')) q('#kClose').onclick = function () { S.sheet = null; render(); };
     if (q('#sbg')) q('#sbg').onclick = function (e) { if (e.target.id === 'sbg') { S.sheet = null; render(); } };
     function afterPin(hole) { S.sheet = nextOpen(hole); render(); }
     if (q('#pinSkip')) q('#pinSkip').onclick = function () { afterPin(S.sheet.hole); };
+    if (q('#pinM')) q('#pinM').oninput = function () { var v = M.parseMetres(this.value); q('#pinSay').textContent = v ? 'Saved as ' + v + ' m' : this.value ? 'Not clear yet. For example 2.5 or 2,5' : 'With a dot or a comma, for example 2.5 or 2,5'; };
     if (q('#pinGo')) q('#pinGo').onclick = function () {
-      var who = q('#pinWho').value, m = parseFloat(q('#pinM').value.replace(',', '.')), hole = S.sheet.hole;
-      if (!who) return afterPin(hole); if (isNaN(m) || m <= 0) return U.toast('Fill in the distance', true);
+      var who = q('#pinWho').value, m = M.parseMetres(q('#pinM').value), hole = S.sheet.hole;
+      if (!who) return afterPin(hole); if (!m) return U.toast('Write the distance in metres, for example 2.5', true);
       var e = entryById(who);
-      M.setPin(S.gid, S.ev._id, hole, { entryId: who, name: e.name, metres: Math.round(m * 10) / 10, flightId: myFlight()._id })
+      M.setPin(S.gid, S.ev._id, hole, { entryId: who, name: e.name, metres: m, flightId: myFlight()._id })
         .then(function (r) { U.toast(r.lead ? e.name + ' leads hole ' + hole : 'Not closer than ' + r.kept.name + ' (' + r.kept.metres + ' m)'); afterPin(hole); }).catch(U.fail);
     };
     all('[data-bf]').forEach(function (b) { b.onclick = function () { S.boardFmt = b.dataset.bf; render(); }; });
@@ -561,17 +596,27 @@
     };
   }
 
-  var queued = false;
+  var queued = false, drawn = { html: null }, lateTimer = null, pressed = U.holdWhilePressed(function () { render(); });
+  /** Someone is typing or choosing here: a redraw would close the phone's keyboard and swallow characters. */
+  function busyTyping() {
+    if (S.sheet && S.sheet.kind === 'pin' && drawn.sheet === S.sheet && $('#pinM')) return true; // drawn once, until it closes
+    var a = document.activeElement; return !!(a && a.isConnected && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && drawn.route === S.route && drawn.user === S.user && drawn.sheet === S.sheet && drawn.menu === S.menuOpen);
+  }
+  document.addEventListener('focusout', function () { clearTimeout(lateTimer); lateTimer = setTimeout(function () { if (S.late) render(); }, 500); });
   function render() {
     if (queued) return; queued = true;
     requestAnimationFrame(function () {
-      queued = false; var app = $('#app'), keep = {};
+      queued = false; if (pressed()) return; if (busyTyping()) { S.late = true; return; } S.late = false;
+      var app = $('#app'), keep = {}, html;
       ['jc', 'jn', 'jh', 'jg', 'pinM', 'pinWho', 'ln'].forEach(function (id) { var el = document.getElementById(id); if (el) keep[id] = el.value; });
       var focus = document.activeElement && document.activeElement.id;
-      if (!S.user) app.innerHTML = vSignIn();
-      else if (S.route === 'home') app.innerHTML = vHome();
-      else if (S.route === 't' || !S.gid) app.innerHTML = vList();
-      else app.innerHTML = (S.route.indexOf('profile') === 0 ? vProfile : { group: vGroup, card: vCard, board: vBoard, feed: vFeed, season: vSeason }[S.route] || vGroup)();
+      if (!S.user) html = vSignIn();
+      else if (S.route === 'home') html = vHome();
+      else if (S.route === 't' || !S.gid) html = vList();
+      else html = (S.route.indexOf('profile') === 0 ? vProfile : { group: vGroup, card: vCard, board: vBoard, feed: vFeed, season: vSeason }[S.route] || vGroup)();
+      drawn.route = S.route; drawn.user = S.user; drawn.sheet = S.sheet; drawn.menu = S.menuOpen;
+      if (html === drawn.html) return; // nothing changed on this page
+      drawn.html = html; app.innerHTML = html;
       Object.keys(keep).forEach(function (id) { var el = document.getElementById(id); if (el) el.value = keep[id]; });
       if (focus && document.getElementById(focus)) document.getElementById(focus).focus();
       bind();

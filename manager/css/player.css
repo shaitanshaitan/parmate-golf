@@ -55,3 +55,8 @@ body.player{background:#dfe6e1;--orange:#F5A623}
 .pa-user .av{font-size:24px!important}
 .bcol{max-width:56px}
 .p-card .podium div{color:var(--ink);text-align:center}.p-card .podium .av{color:#fff}.p-card .podium span.blk{color:var(--ink2)}
+.foldhead{display:flex;justify-content:space-between;align-items:center;gap:10px;background:none;border:none;padding:0;text-align:left;cursor:pointer;color:var(--ink2);min-height:44px;width:100%}
+.foldhead b{font:700 18px Inter,sans-serif}.foldhead i{font-style:normal;font-size:20px;color:var(--brand);width:36px;height:36px;border-radius:50%;background:var(--wash);display:grid;place-items:center;flex:none}
+.badge{position:absolute;top:-6px;right:-7px;min-width:18px;height:18px;border-radius:9px;background:#c0392b;color:#fff;font:700 11px/18px Inter,sans-serif;padding:0 4px;text-align:center}
+.sc .pts{display:inline-flex;flex-direction:column;align-items:center;line-height:1.05;font-weight:700;color:var(--brand)}.sc .pts small{font-size:10px;font-weight:400;color:var(--muted)}
+.toast{pointer-events:none}

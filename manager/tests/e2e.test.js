@@ -77,7 +77,12 @@ function png() {
   await P1.fill('#ln', 'Robbie B.'); await P1.click('#lgo');
   await P1.waitForSelector('[data-date]'); await shot(P1, 'player-poll-from-link');
   ok(true, 'link lands on the date poll after sign-in');
-  await P1.click('[data-date]'); await P1.waitForFunction(() => document.body.innerText.includes('✓ I can'));
+  ok(await P1.$eval('#pollSend', b => b.textContent.includes("I can't play") && !b.disabled), 'without a date the member can send: I can\'t play');
+  await P1.click('[data-date]'); await P1.waitForFunction(() => document.body.innerText.includes('✓ I can') && document.body.innerText.includes('Not sent yet'));
+  ok(await A.evaluate(() => window.PMAdminState.avail.length) === 0, 'a clicked date is not sent before Send');
+  await P1.click('#pollSend'); await P1.waitForFunction(() => document.body.innerText.includes('Your answer is sent') && !document.querySelector('[data-date]'));
+  ok(true, 'after Send the poll says so and folds');
+  await P1.click('#pollFold'); await P1.waitForSelector('#pollSend[disabled]'); await P1.click('#pollFold'); await P1.waitForFunction(() => !document.querySelector('[data-date]'));
 
   console.log('Player Sanne: link for a group she has not joined, then join with code');
   const P2 = await open(link.replace(/^.*?play\//, 'play/'), PHONE);
@@ -91,8 +96,8 @@ function png() {
   const fresh = await ctx.newPage(); await fresh.goto(BASE + 'guide/'); ok(await fresh.evaluate(() => localStorage.getItem('pm_mode')) === null, 'demo mode is not remembered outside its own tab'); await fresh.close();
   await A.click('a[href="#home"]'); await A.waitForSelector('[data-approve]'); await A.click('[data-approve]');
   await P2.waitForSelector('[data-date]', { timeout: 8000 });
-  await P2.click('[data-date]');
-  ok(true, 'Sanne approved and answers the poll');
+  await P2.click('#pollSend'); await P2.waitForFunction(() => document.body.innerText.includes("can't play on these dates"));
+  ok(true, 'Sanne approved, sends the poll without a date');
 
   console.log('Admin: availability, pick a date, step 3');
   await A.click('a[href="#event"]'); await A.waitForSelector('#demoPoll');

@@ -27,6 +27,8 @@ service cloud.firestore {
     function sentToMembers(ev) { return ev.status in ['poll', 'open', 'live', 'done', 'cancelled']; }
     // TEST ONLY: the prototype's demo members (ids start with "demo-"). Remove with its one use below before going live.
     function isDemoMember(mid) { return mid.matches('demo-.*') && request.resource.data.demo == true; }
+    // A score can be changed, never wiped: every hole already stored must still be there after an update.
+    function keepsHoles() { return request.resource.data.get('h', {}).keys().hasAll(resource.data.get('h', {}).keys()); }
     function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
 
     // Course data: since version 1.1 the prototype reads a bundled copy of the course database (js/courses.json).
@@ -121,9 +123,10 @@ service cloud.firestore {
 
         match /scores/{entryId} {
           allow read: if canSee(gid);
-          allow write: if isAdmin(gid);
+          allow create: if isAdmin(gid);
+          allow update: if isAdmin(gid) && keepsHoles();
           // Anyone in the flight may enter or correct scores while the round is live.
-          allow create, update: if isMember(gid) && eventDoc(gid, eid).status == 'live'
+          allow create, update: if (resource == null || keepsHoles()) && isMember(gid) && eventDoc(gid, eid).status == 'live'
                                 && inFlight(gid, eid, request.resource.data.flightId)
                                 && request.resource.data.flightId == get(/databases/$(database)/documents/groups/$(gid)/events/$(eid)/entries/$(entryId)).data.flightId;
         }

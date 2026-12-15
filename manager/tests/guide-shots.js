@@ -35,7 +35,7 @@ const BASE = process.env.PM_URL || 'http://localhost:8765/', OUT = process.argv[
   for (const d of sat.slice(0, 3)) { await A.click(`[data-day="${d}"]`); await A.waitForSelector(`[data-undate="${d}"]`); }
   await A.fill('#evAnswer', 'Friday, 20:00'); await A.press('#evAnswer', 'Tab'); await shot(A, 'a-dates');
   await A.click('#evSend'); await A.waitForFunction(() => document.body.innerText.includes('Send invitation again'));
-  await P.waitForSelector('[data-date]'); await P.click('[data-date] >> nth=0'); await P.waitForFunction(() => document.body.innerText.includes('✓ I can')); await P.click('[data-date] >> nth=2'); await P.waitForFunction(() => document.querySelectorAll('.datebtn.on').length === 2); await shot(P, 'm-poll');
+  await P.waitForSelector('[data-date]'); await P.click('[data-date] >> nth=0'); await P.waitForFunction(() => document.body.innerText.includes('✓ I can')); await P.click('[data-date] >> nth=2'); await P.waitForFunction(() => document.querySelectorAll('.datebtn.on').length === 2); await shot(P, 'm-poll'); await P.click('#pollSend'); await P.waitForFunction(() => document.body.innerText.includes('Your answer is sent')); await shot(P, 'm-sent');
   await A.click('#demoPoll'); await A.waitForFunction(() => /1\d of 14 answered/.test(document.body.innerText)); await A.click('[data-pick]'); await A.waitForSelector('a[href="#event/open"].btn'); await shot(A, 'a-pick', 'section:has(#demoPoll)');
   await A.click('a[href="#event/open"].btn'); await A.waitForSelector('#evOpen'); await A.fill('#evClose', 'Thursday, 20:00'); await shot(A, 'a-open'); await A.click('#evOpen'); await A.waitForSelector('#lock');
   await P.waitForSelector('#in'); await shot(P, 'm-register'); await P.click('#in');
@@ -56,7 +56,7 @@ const BASE = process.env.PM_URL || 'http://localhost:8765/', OUT = process.argv[
     if (!k) break;
     if (k === 'p') { if (!pin) { pin = true; await P.selectOption('#pinWho', { label: 'Mila Bakker' }); await P.fill('#pinM', '2.4'); await shot(P, 'm-pin'); await P.click('#pinGo'); } else await P.click('#pinSkip'); await P.waitForTimeout(60); continue; }
     const t = await P.$eval('.sheet', s => s.innerText), hole = +/Hole (\d+)/.exec(t)[1], par = +/par (\d+)/.exec(t)[1];
-    if (hole === 4 && !mid) { mid = true; await A.waitForTimeout(400); await shot(A, 'a-live'); await P.click('#kClose'); await P.waitForTimeout(150); await shot(P, 'm-card'); await P.goto(BASE + 'play/?local=1#board'); await P.waitForSelector('.lb-row'); await shot(P, 'm-board'); await P.goto(BASE + 'play/?local=1#card'); await P.waitForSelector('[data-cell$=":4"]'); await P.click('[data-cell$=":4"]'); await P.waitForSelector('.keypad'); continue; }
+    if (hole === 4 && !mid) { mid = true; await A.waitForTimeout(400); await shot(A, 'a-live'); await P.click('#kClose'); await P.waitForTimeout(150); await P.click('[data-view="points"]'); await shot(P, 'm-card'); await P.goto(BASE + 'play/?local=1#board'); await P.waitForSelector('.lb-row'); await shot(P, 'm-board'); await P.goto(BASE + 'play/?local=1#card'); await P.waitForSelector('[data-cell$=":4"]'); await P.click('[data-cell$=":4"]'); await P.waitForSelector('.keypad'); continue; }
     const i = n % 4; await P.click(`.keypad button[data-k="${par + (/Mila/.test(t) && hole === 5 ? -1 : [1, 0, 2, 1][i])}"]`); await P.waitForTimeout(80);
   }
   await P.click('#finish'); await P.waitForSelector('#finYes'); await shot(P, 'm-finish'); await P.click('#finYes'); await P.waitForFunction(() => document.body.innerText.includes('Flight finished'));
@@ -65,6 +65,7 @@ const BASE = process.env.PM_URL || 'http://localhost:8765/', OUT = process.argv[
   await A.click('a[href="#scores"]'); await A.waitForSelector('.fixt'); const mila = await A.evaluate(() => PMAdminState.entries.find(e => e.name === 'Mila Bakker')._id);
   await A.click(`[data-fix="${mila}:3"]`); await A.waitForSelector('#fixYes'); const now = await A.evaluate(id => PMAdminState.scores.find(s => s._id === id).h['3'], mila); await A.click(`[data-fv="${now - 1}"]`); await A.waitForSelector('#fixYes:not([disabled])'); await shot(A, 'a-correct'); await A.click('#fixYes'); await A.waitForSelector('.fixed');
   await A.click('a[href="#season"]'); await A.waitForSelector('.podium-row'); await shot(A, 'a-season');
+  await A.click('a[href="#past"]'); await A.waitForSelector('[data-results]'); await shot(A, 'a-past');
   await P.goto(BASE + 'play/?local=1#season'); await P.waitForSelector('a[href="#profile"]'); await shot(P, 'm-season'); await P.click('a[href="#profile"]'); await P.waitForSelector('.bars'); await shot(P, 'm-profile');
   await A.click('a[href="#settings"]'); await A.waitForSelector('#gpName'); await shot(A, 'a-settings');
   console.log(errs.length ? 'ERRORS ' + errs.join('|') : 'no page errors'); await b.close();

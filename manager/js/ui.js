@@ -11,6 +11,17 @@
       if (!iso) return ''; var d = new Date(iso + 'T12:00:00');
       return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
     },
+    /** A redraw replaces the buttons. Between finger down and the click that would lose the tap, so redraws wait for it. */
+    holdWhilePressed: function (redraw) {
+      var down = false, late = false;
+      function free() { down = false; if (late) { late = false; redraw(); } }
+      function up() { setTimeout(free, 80); } // no click followed (a scroll or drag)
+      document.addEventListener('click', function () { down = false; setTimeout(free, 0); }, true);
+      document.addEventListener('pointerdown', function () { down = true; }, true);
+      ['pointerup', 'pointercancel'].forEach(function (n) { document.addEventListener(n, up, true); });
+      window.addEventListener('blur', up);
+      return function () { if (down) late = true; return down; };
+    },
     ago: function (ms) { var m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min' : Math.round(m / 60) + ' h'; },
     toast: function (msg, err) {
       document.querySelectorAll('.toast').forEach(function (x) { x.remove(); }); var t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : ''); t.textContent = msg; document.body.appendChild(t);
