@@ -271,15 +271,17 @@
     return '<div class="p-card col" style="background:var(--deep);color:#fff;border:none"><span class="pill gold" style="align-self:flex-start">LIVE</span><h2 style="color:#fff">' + esc(ev.name) + '</h2>' +
       '<div class="small">Thru ' + t.thru + ' · ' + (ev.format === 'net' ? 'net ' + C.fmtToPar(t.netToPar) : t.points + ' points') + '</div><a class="btn gold" href="#board">View leaderboard</a></div>' + flightCard(f, true);
   }
+  /** Strokes so far, the same number as in the manager; a picked up hole has no strokes, so it is named. */
+  function strokesText(t) { return t.gross + (t.gross === 1 ? ' stroke' : ' strokes') + (t.pickups ? ', ' + t.pickups + ' picked up' : ''); }
   function doneCard(ev) {
     var lp = loop(); if (!lp) return '';
     var pr = M.prizeRanking(boardOf(S.scores)), mine = pr.filter(function (r) { return r.id === S.user.uid; })[0];
     var top = pr.slice(0, 3), h = [90, 64, 48], order = [1, 0, 2];
     return '<div class="p-card col"><span class="pill dark" style="align-self:flex-start">RESULTS</span><h2>' + esc(ev.name) + '</h2>' +
       '<div class="podium" style="margin-top:8px">' + order.map(function (i) { var r = top[i]; if (!r) return '<div></div>';
-        return '<div>' + U.av(r.name, 40) + '<b class="small" style="margin:4px 0">' + esc(r.name) + '</b><span class="small muted">' + (ev.format === 'net' ? C.fmtToPar(r.totals.netToPar) : r.totals.points + ' pts') + '</span>' +
+        return '<div>' + U.av(r.name, 40) + '<b class="small" style="margin:4px 0">' + esc(r.name) + '</b><span class="small muted">' + (ev.format === 'net' ? 'net ' + C.fmtToPar(r.totals.netToPar) : r.totals.points + ' pts') + '</span><span class="small muted">' + strokesText(r.totals) + '</span>' +
           '<span class="blk" style="height:' + h[i] + 'px;background:' + (i === 0 ? 'var(--gold)' : 'var(--wash2)') + ';display:flex;align-items:center;justify-content:center;font-weight:700">' + (i + 1) + '</span></div>'; }).join('') + '</div>' +
-      (mine ? '<div class="ok">You finished ' + U.ordinal(mine.prizePos) + ' with ' + (ev.format === 'net' ? 'net ' + C.fmtToPar(mine.totals.netToPar) : mine.totals.points + ' points') + '.</div>' : '') +
+      (mine ? '<div class="ok">You finished ' + U.ordinal(mine.prizePos) + ' with ' + (ev.format === 'net' ? 'net ' + C.fmtToPar(mine.totals.netToPar) : mine.totals.points + ' points') + ', ' + strokesText(mine.totals) + '.</div>' : '') +
       '<a class="btn sec" href="#board">Full results</a></div>';
   }
 
@@ -434,7 +436,7 @@
     function line(r, pos) {
       var val = fmt === 'stableford' ? r.totals.points + '<span class="small muted"> pts</span>' : fmt === 'net' ? C.fmtToPar(r.totals.netToPar) : C.fmtToPar(r.totals.gross - r.totals.parThru);
       return '<div class="lb-row' + (r.id === me ? ' me' : '') + '"><b style="width:26px;color:' + (pos && pos <= 3 ? 'var(--brand)' : 'var(--ink)') + '">' + (pos || '-') + '</b>' + U.av(r.name, 32) +
-        '<div style="flex:1;min-width:0"><div style="font-weight:500">' + esc(r.name) + (r.guest ? ' <span class="small muted">guest</span>' : '') + '</div><div class="small muted">HCP ' + r.hcp + (r.totals.capped != null ? ' (plays off ' + r.totals.index + ')' : '') + (r.nine ? ' · ' + r.nine + ' 9' : '') + ' · ' + (r.totals.complete ? 'finished' : 'thru ' + r.totals.thru) + '</div></div><b style="font-size:18px">' + val + '</b></div>';
+        '<div style="flex:1;min-width:0"><div style="font-weight:500">' + esc(r.name) + (r.guest ? ' <span class="small muted">guest</span>' : '') + '</div><div class="small muted">HCP ' + r.hcp + (r.totals.capped != null ? ' (plays off ' + r.totals.index + ')' : '') + (r.nine ? ' · ' + r.nine + ' 9' : '') + ' · ' + (r.totals.complete ? 'finished' : 'thru ' + r.totals.thru) + '</div></div><div class="lb-val"><b>' + val + '</b><span>' + strokesText(r.totals) + '</span></div></div>';
     }
     var list = ranked.map(function (r) { return line(r, r.pos); }).join('') + b.waiting.filter(function (r) { return !r.nine; }).map(function (r) { return '<div class="lb-row"><b style="width:26px" class="muted">-</b>' + U.av(r.name, 32) + '<div style="flex:1"><div style="font-weight:500">' + esc(r.name) + '</div><div class="small muted">not started</div></div></div>'; }).join('');
     var nineList = nines.map(function (r) { return line(r, null); }).join('');

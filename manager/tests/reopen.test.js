@@ -56,6 +56,10 @@ let fails = 0; function ok(c, m) { console.log((c ? '  ✓ ' : '  ✗ FAIL ') + 
     }
     await A.reload(); await A.waitForFunction(() => window.PMAdminState && PMAdminState.scores.length); ok(await snap() === want, 'still there after reloading the manager');
     await P.goto(BASE + 'play/?local=1#board'); await P.reload(); await P.waitForSelector('.lb-row'); const bt = await P.innerText('main'); ok(/Birdies/.test(bt) && /Closest to the pin/.test(bt) && !/not started/.test(bt), 'member leaderboard complete, with birdies and closest to the pin');
+    const gross = await A.evaluate(() => { const S = PMAdminState, lp = PMModel.loopOf(S.evCourse, S.ev); return PMModel.board(S.ev, lp, S.entries, S.scores, PMModel.opts(S.ev, S.evCourse, lp)).all.map(r => r.name + '=' + r.totals.gross).sort().join(); });
+    for (const tab of ['stableford', 'net', 'gross']) { await P.click(`[data-bf="${tab}"]`); await P.waitForSelector(`[data-bf="${tab}"].on`);
+      const seen = await P.$$eval('.lb-row', l => l.map(r => r.querySelector(':scope > div > div').firstChild.nodeValue.trim() + '=' + parseInt(r.querySelector('.lb-val > span').textContent, 10)).sort().join()); ok(seen === gross, `member leaderboard, ${tab}: strokes of every player match the manager`); }
+    await P.goto(BASE + 'play/?local=1#group'); await P.waitForSelector('.podium'); ok(/\d+ strokes/.test(await P.innerText('.podium')) && /You finished .* strokes/.test(await P.innerText('main')), 'member results show strokes');
     await A.click('a[href="#past"]'); await A.waitForSelector('[data-results]'); await A.click('a[href="#event"]'); await A.click('a[href="#event/new"]'); await A.waitForSelector('#neGo'); await A.click('#neGo'); await A.waitForSelector('#evName');
     await A.click('a[href="#past"]'); await A.waitForSelector('[data-results]'); ok(await A.$$eval('table.t tbody tr', t => t.length) === 1, 'past events lists the concluded event while a new one is being planned'); await A.click('[data-results]'); await A.waitForSelector('#share'); ok(await snap() === want, 'results of the past event open');
     ok(!errs.length, 'no page errors ' + errs.join('|')); await c.close();
