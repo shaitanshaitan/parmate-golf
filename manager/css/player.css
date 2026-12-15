@@ -60,4 +60,4 @@ body.player{background:#dfe6e1;--orange:#F5A623}
 .badge{position:absolute;top:-6px;right:-7px;min-width:18px;height:18px;border-radius:9px;background:#c0392b;color:#fff;font:700 11px/18px Inter,sans-serif;padding:0 4px;text-align:center}
 .sc .pts{display:inline-flex;flex-direction:column;align-items:center;line-height:1.05;font-weight:700;color:var(--brand)}.sc .pts small{font-size:10px;font-weight:400;color:var(--muted)}
 .toast{pointer-events:none}
-.lb-val{text-align:right;flex:none}.lb-val b{display:block;font-size:18px;line-height:1.2}.lb-val>span{font-size:13px;color:var(--ink)}
+.lb-val{text-align:right;flex:none}.lb-val b{display:block;font-size:18px;line-height:1.2}.lb-val>span{display:block;white-space:nowrap;font-size:13px;line-height:1.4;color:var(--ink)}.lb-val>span.muted{color:var(--muted)}

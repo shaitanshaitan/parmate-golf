@@ -762,7 +762,7 @@
       var ed = showEdited ? editedText(r) : '';
       return '<tr><td style="font-weight:700;color:' + (pos && pos <= 3 ? 'var(--brand)' : 'inherit') + '">' + (pos || '-') + '</td><th scope="row" style="font-weight:500">' + esc(r.name) + (r.guest ? ' <span class="small muted">guest, no prize</span>' : '') +
         (r.totals.capped != null ? ' <span class="small" style="color:var(--goldink);font-weight:400">capped from ' + r.totals.capped + '</span>' : '') + (r.nine ? ' <span class="small muted" style="font-weight:400">' + (r.nine === 'back' ? 'Back 9' : 'Front 9') + '</span>' : '') + '</th>' +
-        '<td>' + r.hcp + '</td><td>' + (r.totals.complete ? 'F' : r.totals.thru) + '</td><td style="font-weight:' + (fmt === 'stableford' ? 700 : 400) + '">' + r.totals.points + '</td><td style="font-weight:' + (fmt === 'net' ? 700 : 400) + '">' + C.fmtToPar(r.totals.netToPar) + '</td><td>' + (r.totals.gross || '') + '</td>' +
+        '<td>' + r.hcp + '</td><td>' + (r.totals.complete ? 'F' : r.totals.thru) + '</td><td style="font-weight:' + (fmt === 'stableford' ? 700 : 400) + '">' + r.totals.points + '</td><td style="font-weight:' + (fmt === 'net' ? 700 : 400) + '">' + C.fmtToPar(r.totals.netToPar) + '</td><td>' + (r.totals.gross || '') + (r.totals.pickups ? '<span class="small muted" style="display:block;white-space:nowrap">' + r.totals.pickups + ' picked up</span>' : '') + '</td>' +
         (showEdited ? '<td class="small" style="color:' + (ed ? 'var(--goldink)' : 'var(--muted)') + '">' + (ed || '-') + '</td>' : '') + '</tr>';
     }
     var waiting = b.waiting.map(function (r) { return '<tr><td class="muted">-</td><th scope="row" style="font-weight:500;color:var(--muted)">' + esc(r.name) + (r.nine ? ' <span class="small" style="font-weight:400">' + (r.nine === 'back' ? 'Back 9' : 'Front 9') + '</span>' : '') + '</th><td>' + r.hcp + '</td><td class="muted">-</td><td></td><td></td><td></td>' + (showEdited ? '<td></td>' : '') + '</tr>'; }).join('');
@@ -886,7 +886,7 @@
         cells(function (h) {
           if (r.totals.holesPlayed.indexOf(h) < 0) return '<td class="off"></td>';
           var v = got[String(h)], par = lp.parPerHole[h - 1], fx = r.fix[String(h)];
-          return '<td><button data-fix="' + esc(r.id) + ':' + h + '" class="' + (v == null ? 'empty' : v > 0 && v < par ? 'under' : '') + (fx ? ' fixed' : '') + '" aria-label="' + esc(r.name) + ', hole ' + h + ', ' + (v == null ? 'no score' : v === 0 ? 'picked up' : v) + (fx ? ', corrected' : '') + '">' + (v == null ? '+' : v === 0 ? '–' : v) + '</button></td>';
+          return '<td><button data-fix="' + esc(r.id) + ':' + h + '" class="' + (v == null ? 'empty' : v > 0 && v < par ? 'under' : '') + (fx ? ' fixed' : '') + '" aria-label="' + esc(r.name) + ', hole ' + h + ', ' + (v == null ? 'no score' : v === 0 ? 'picked up, counts as ' + r.totals.perHole[h - 1].gross : v) + (fx ? ', corrected' : '') + '">' + (v == null ? '+' : v === 0 ? r.totals.perHole[h - 1].gross + '<sup>P</sup>' : v) + '</button></td>';
         }, '<td class="s">' + part(r, 1, 9) + '</td>', '<td class="s">' + part(r, 10, 18) + '</td>') +
         '<td class="s">' + (r.totals.gross || '') + '</td><td class="s p">' + (r.totals.thru ? (ev.format === 'net' ? C.fmtToPar(r.totals.netToPar) : r.totals.points) : '') + '</td></tr>';
     }).join('');
@@ -894,7 +894,7 @@
       '<div class="chips" role="group" aria-label="Show">' + [{ _id: '', no: 0 }].concat(S.flights).map(function (f) { return '<button class="chip' + (fid === f._id ? ' on' : '') + '" data-ff="' + f._id + '">' + (f.no ? 'Flight ' + f.no : 'All players') + '</button>'; }).join('') + '</div>' +
       '<section class="card" style="padding:8px"><div class="scroll"><table class="fixt"><thead><tr><th scope="col">Pos</th><th scope="col" class="n">Player</th>' + cells(function (h) { return '<th scope="col">' + h + '</th>'; }, '<th scope="col" class="s">Out</th>', '<th scope="col" class="s">In</th>') + '<th scope="col" class="s">Total</th><th scope="col" class="s">' + (ev.format === 'net' ? 'Net' : 'Points') + '</th></tr>' +
       '<tr class="par"><td></td><th scope="row">Par</th>' + cells(function (h) { return '<td>' + lp.parPerHole[h - 1] + '</td>'; }, '<td class="s">' + sum(lp.parPerHole, 1, 9) + '</td>', '<td class="s">' + sum(lp.parPerHole, 10, 18) + '</td>') + '<td class="s">' + lp.par + '</td><td></td></tr></thead><tbody>' + body + '</tbody></table></div></section>' +
-      '<p class="small muted" style="margin:0">Circle = under par. Gold = corrected by the organizer. – = picked up. During the round players see a ✎ next to a corrected score.</p>' + (S.fix ? fixSheet(lp) : ''));
+      '<p class="small muted" style="margin:0">Circle = under par. Gold = corrected by the organizer. P = picked up: 0 points, and it counts as a net double bogey in the strokes (par + 2 + handicap strokes). During the round players see a ✎ next to a corrected score.</p>' + (S.fix ? fixSheet(lp) : ''));
   }
   function fixSheet(lp) {
     var f = S.fix, e = S.entries.filter(function (x) { return x._id === f.id; })[0]; if (!e) return '';

@@ -319,7 +319,7 @@
   function holeBonus(t, loop) {
     var out = { birdies: 0, eagles: 0, hios: 0, pts: 0 };
     t.perHole.forEach(function (ph, i) {
-      if (!ph || !ph.gross) return;
+      if (!ph || !ph.gross || ph.picked) return;
       var d = loop.parPerHole[i] - ph.gross;
       if (ph.gross === 1) { out.hios++; out.pts += 15; } else if (d >= 2) { out.eagles++; out.pts += 4; } else if (d === 1) { out.birdies++; out.pts += 2; }
     });

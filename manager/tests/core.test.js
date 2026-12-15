@@ -110,4 +110,16 @@ t('flight requests: first and last flight are honoured, others are swapped out',
   const full = C.applyRequests([['a', 'b'], ['c', 'd']], { a: 'first', b: 'first', c: 'first' });
   assert.ok(full[1].includes('c'));
 });
+t('picked up hole: 0 points, net double bogey in the strokes (WHS)', () => {
+  const e = { hcp: 9, gender: 'M' }, par = nine.parPerHole, st = C.strokesPerHole(4, nine.indexPerHole);
+  const all = {}; par.forEach((p, i) => { all[i + 1] = p; });
+  const base = C.playerTotals(e, nine, all), h2 = C.playerTotals(e, nine, { ...all, 2: 0 }), h1 = C.playerTotals(e, nine, { ...all, 1: 0 });
+  assert.strictEqual(h2.perHole[1].gross, par[1] + 2 + 1);               // hole 2 gives a stroke: par + 3
+  assert.strictEqual(h1.perHole[0].gross, par[0] + 2);                   // hole 1 gives none: par + 2
+  assert.strictEqual(h2.gross, base.gross + 3); assert.strictEqual(h2.netToPar, base.netToPar + 3); // net par -1 becomes net +2
+  assert.strictEqual(h2.points, base.points - 3); assert.strictEqual(h2.parThru, nine.par); assert.ok(h2.complete);
+  // never better off than the same player who holes out in a net double bogey
+  const out = C.playerTotals(e, nine, { ...all, 2: par[1] + 3 });
+  assert.deepStrictEqual([h2.gross, h2.netToPar, h2.points], [out.gross, out.netToPar, out.points]);
+});
 console.log(n + ' tests passed');

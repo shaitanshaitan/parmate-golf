@@ -271,8 +271,8 @@
     return '<div class="p-card col" style="background:var(--deep);color:#fff;border:none"><span class="pill gold" style="align-self:flex-start">LIVE</span><h2 style="color:#fff">' + esc(ev.name) + '</h2>' +
       '<div class="small">Thru ' + t.thru + ' · ' + (ev.format === 'net' ? 'net ' + C.fmtToPar(t.netToPar) : t.points + ' points') + '</div><a class="btn gold" href="#board">View leaderboard</a></div>' + flightCard(f, true);
   }
-  /** Strokes so far, the same number as in the manager; a picked up hole has no strokes, so it is named. */
-  function strokesText(t) { return t.gross + (t.gross === 1 ? ' stroke' : ' strokes') + (t.pickups ? ', ' + t.pickups + ' picked up' : ''); }
+  /** Strokes so far, the same number as in the manager; a picked up hole counts as a net double bogey and is named. */
+  function strokesText(t) { return t.gross + (t.gross === 1 ? ' stroke' : ' strokes') + (t.pickups ? ', incl. ' + t.pickups + ' picked up' : ''); }
   function doneCard(ev) {
     var lp = loop(); if (!lp) return '';
     var pr = M.prizeRanking(boardOf(S.scores)), mine = pr.filter(function (r) { return r.id === S.user.uid; })[0];
@@ -315,7 +315,7 @@
     function cell(p, k) {
       var g = ms[p.e._id] ? ms[p.e._id][String(k)] : null, ph = p.t.perHole[k - 1], par = lp.parPerHole[k - 1], st = p.t.strokes[k - 1];
       var shown = view === 'points' ? (ph ? ph.points : null) : g;
-      var label = g == null ? (canEdit && k === cur ? '<span class="plus">+</span>' : canEdit ? '<span class="nx">+</span>' : '') : view === 'points' ? '<span class="pts">' + shown + '<small>' + (g === 0 ? 'picked up' : g) + '</small></span>' : g === 0 ? '–' : (g <= par - 1 ? '<span class="birdie">' + g + '</span>' : g);
+      var label = g == null ? (canEdit && k === cur ? '<span class="plus">+</span>' : canEdit ? '<span class="nx">+</span>' : '') : view === 'points' ? '<span class="pts">' + shown + '<small>' + (g === 0 ? 'picked up' : g) + '</small></span>' : g === 0 ? ph.gross + '<sup>P</sup>' : (g <= par - 1 ? '<span class="birdie">' + g + '</span>' : g);
       var dots = st ? '<span class="dots" aria-hidden="true">' + '•'.repeat(Math.abs(st)) + '</span>' : '';
       var by = ms[p.e._id] && S.scores.filter(function (x) { return x._id === p.e._id; })[0], who = by && by.by && by.by[String(k)];
       var fix = by && by.fix && by.fix[String(k)], other = fix ? fix.name : who && f.scorerUid && who !== f.scorerUid ? nameOf(who) : null;
@@ -362,7 +362,7 @@
       '<div class="p-card" style="padding:8px 4px"><table class="sc"><thead>' + head1 + '</thead><tbody>' + rows + '</tbody><tfoot>' + foot + '</tfoot></table></div>' +
       (pinList ? '<div class="p-card col" style="gap:6px;font-size:14px">' + pinList + '</div>' : '') +
       (view === 'points' ? '<div class="small muted">Big number = Stableford points for that hole, small number = strokes.</div>' : '') +
-      '<div class="small muted">• = handicap stroke on that hole. Gold hole = closest to the pin. ✎ = changed by another player or the organizer.</div>' +
+      '<div class="small muted">• = handicap stroke on that hole. Gold hole = closest to the pin. ✎ = changed by another player or the organizer.' + (players.some(function (p) { return p.t.pickups; }) ? ' P = picked up: 0 points, counted as a net double bogey in the strokes.' : '') + '</div>' +
       (isScorer && !f.finishedAt ? '<button class="btn big" id="finish">Finish round</button>' : ''));
   }
   function nameOf(uid) { var e = S.entries.filter(function (x) { return x.uid === uid; })[0]; return e ? e.name : 'another player'; }
@@ -436,7 +436,7 @@
     function line(r, pos) {
       var val = fmt === 'stableford' ? r.totals.points + '<span class="small muted"> pts</span>' : fmt === 'net' ? C.fmtToPar(r.totals.netToPar) : C.fmtToPar(r.totals.gross - r.totals.parThru);
       return '<div class="lb-row' + (r.id === me ? ' me' : '') + '"><b style="width:26px;color:' + (pos && pos <= 3 ? 'var(--brand)' : 'var(--ink)') + '">' + (pos || '-') + '</b>' + U.av(r.name, 32) +
-        '<div style="flex:1;min-width:0"><div style="font-weight:500">' + esc(r.name) + (r.guest ? ' <span class="small muted">guest</span>' : '') + '</div><div class="small muted">HCP ' + r.hcp + (r.totals.capped != null ? ' (plays off ' + r.totals.index + ')' : '') + (r.nine ? ' · ' + r.nine + ' 9' : '') + ' · ' + (r.totals.complete ? 'finished' : 'thru ' + r.totals.thru) + '</div></div><div class="lb-val"><b>' + val + '</b><span>' + strokesText(r.totals) + '</span></div></div>';
+        '<div style="flex:1;min-width:0"><div style="font-weight:500">' + esc(r.name) + (r.guest ? ' <span class="small muted">guest</span>' : '') + '</div><div class="small muted">HCP ' + r.hcp + (r.totals.capped != null ? ' (plays off ' + r.totals.index + ')' : '') + (r.nine ? ' · ' + r.nine + ' 9' : '') + ' · ' + (r.totals.complete ? 'finished' : 'thru ' + r.totals.thru) + '</div></div><div class="lb-val"><b>' + val + '</b><span>' + r.totals.gross + ' strokes</span>' + (r.totals.pickups ? '<span class="muted">' + r.totals.pickups + ' picked up</span>' : '') + '</div></div>';
     }
     var list = ranked.map(function (r) { return line(r, r.pos); }).join('') + b.waiting.filter(function (r) { return !r.nine; }).map(function (r) { return '<div class="lb-row"><b style="width:26px" class="muted">-</b>' + U.av(r.name, 32) + '<div style="flex:1"><div style="font-weight:500">' + esc(r.name) + '</div><div class="small muted">not started</div></div></div>'; }).join('');
     var nineList = nines.map(function (r) { return line(r, null); }).join('');

@@ -132,11 +132,12 @@
       var p = par[h - 1], s = st[h - 1], pts = stablefordPoints(g, p, s);
       r.thru++;
       r.points += pts;
-      if (g === 0) { r.pickups++; r.perHole.push({ gross: 0, points: 0 }); continue; }
+      // Picked up: 0 points, and in strokes a net double bogey (WHS Rule 3.1): par + 2 + handicap strokes on the hole.
+      var picked = g === 0; if (picked) { r.pickups++; g = p + 2 + s; }
       r.gross += g; r.parThru += p; r.netToPar += g - p - s;
       var half = h <= 9 ? r.front : r.back; half.gross += g; half.points += pts;
-      if (g <= p - 1) r.birdies.push(h);
-      r.perHole.push({ gross: g, points: pts, strokes: s });
+      if (!picked && g <= p - 1) r.birdies.push(h);
+      r.perHole.push({ gross: g, points: pts, strokes: s, picked: picked });
     }
     r.complete = r.thru === played.length;
     return r;
