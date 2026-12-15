@@ -559,7 +559,7 @@
     var rows = ins.map(function (e) {
       var t = loopX ? C.playerTotals(e, loopX, null, opts) : null;
       return '<tr><th scope="row" style="font-weight:500">' + esc(e.name) + (e.guest ? ' <span class="pill grey">GUEST</span>' : '') + (t && t.nine ? '<span class="small" style="display:block;color:var(--goldink);font-weight:400">' + (t.nine === 'back' ? 'Back 9, joins at hole 10' : 'Front 9') + ': not ranked</span>' : '') + '</th><td><span class="pill">In</span></td>' +
-        '<td><input data-hcp="' + e._id + '" aria-label="Handicap index for ' + esc(e.name) + '" value="' + e.hcp + '" style="width:80px"' + (locked ? ' disabled' : '') + '>' + (t && t.capped != null ? '<span class="small" style="display:block;color:var(--goldink)">plays off ' + t.index + ' (cap)</span>' : '') + '</td>' +
+        '<td><input id="hcp-' + esc(e._id) + '" data-hcp="' + e._id + '" aria-label="Handicap index for ' + esc(e.name) + '" value="' + e.hcp + '" style="width:80px"' + (locked ? ' disabled' : '') + '>' + (t && t.capped != null ? '<span class="small" style="display:block;color:var(--goldink)">plays off ' + t.index + ' (cap)</span>' : '') + '</td>' +
         '<td><label class="row small" style="color:var(--ink)"><input type="checkbox" data-chk="' + e._id + '"' + (e.checked ? ' checked' : '') + (locked ? ' disabled' : '') + ' style="min-height:0"> checked</label></td>' +
         '<td>' + teeSel(e) + '</td>' + (is18 ? '<td>' + holesSel(e) + '</td>' : '') + '<td style="font-weight:600">' + (t && t.ph != null ? t.ph : '') + '</td><td><button class="btn link" style="color:var(--red)" data-out="' + e._id + '"' + (locked ? ' disabled' : '') + '>Remove</button></td></tr>';
     }).join('') + outs.map(function (e) {
@@ -1040,6 +1040,12 @@
   /* Fields someone is typing in keep their text across live re-renders until saved. */
   var dirty = {};
   document.addEventListener('input', function (e) { var t = e.target; if (t && t.id && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'checkbox' && t.type !== 'file') dirty[t.id] = t.value; }, true);
+  /* While someone types, redraws wait until the field is left: a redraw halfway would save the half typed value
+   * (1 instead of 15.2) and drop the rest. The member search redraws on purpose. */
+  var editing = null, lateEdit = false;
+  document.addEventListener('input', function (e) { var t = e.target; if (/^(INPUT|TEXTAREA)$/.test(t.tagName) && !/^(checkbox|radio|file)$/.test(t.type) && t.id !== 'mbSearch') editing = t; }, true);
+  function doneEditing() { editing = null; if (lateEdit) { lateEdit = false; setTimeout(render, 0); } }
+  document.addEventListener('change', doneEditing, true); document.addEventListener('focusout', doneEditing, true);
   function clean() { for (var i = 0; i < arguments.length; i++) delete dirty[arguments[i]]; }
   function cleanAll() { dirty = {}; }
   var pendingRender = false, lastRoute = null, pressed = U.holdWhilePressed(function () { render(); });
@@ -1048,6 +1054,7 @@
     if (pendingRender) return; pendingRender = true;
     requestAnimationFrame(function () {
       pendingRender = false; if (pressed()) return;
+      if (editing && editing.isConnected && document.activeElement === editing && S.route === lastRoute) { lateEdit = true; return; }
       if (S.route !== lastRoute) { cleanAll(); lastRoute = S.route; S.fix = null; }
       var app = $('#app'), act = document.activeElement, focus = act && act.id, selS = act && act.selectionStart, selE = act && act.selectionEnd;
       if (!S.user) { if (!$('#lgo, #eGo')) { app.innerHTML = vSignIn(); bindSignIn(); } return; } // drawn once, so typed text is never lost

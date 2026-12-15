@@ -126,6 +126,9 @@ function png() {
   const anna = await A.evaluate(() => { const r = [...document.querySelectorAll('tr')].find(t => t.innerText.includes('Anna S.')); return r ? r.innerText : ''; });
   ok(/plays off 36 \(cap\)/.test(anna) && /\b39\b/.test(anna), 'Anna 48.5 is capped at 36 and plays off 39 on 18 holes');
   await shot(A, 'admin-players-18');
+  const jh = await A.evaluate(() => window.PMAdminState.entries.find(e => e.name === 'Joost N.')._id);
+  await A.click(`[data-hcp="${jh}"]`, { clickCount: 3 }); await A.keyboard.type('1'); await A.evaluate(() => window.PMModel.feed(window.PMAdminState.gid, window.PMAdminState.ev._id, 'info', 'a member does something')); await A.waitForTimeout(150); await A.keyboard.type('5.2'); await A.keyboard.press('Tab');
+  await A.waitForFunction(id => window.PMAdminState.entries.find(e => e._id === id).hcp === 15.2, jh, { timeout: 4000 }); ok(true, 'a handicap typed while the page refreshes is saved');
   await A.click('#lock');
   await A.click('a[href="#flights"]'); await A.waitForSelector('#fDraw');
   const annaId = await A.evaluate(() => window.PMAdminState.entries.find(x => x.name === 'Anna S.')._id);
@@ -149,7 +152,7 @@ function png() {
   await A.click('[data-edittime="f1"]'); await A.waitForSelector('#ftTime'); await A.fill('#ftTime', '10:05'); await A.click('[data-savetime="f1"]');
   await A.waitForFunction(() => { const f = window.PMAdminState.flights.find(x => x._id === 'f1'); return f.time === '10:05' && f.customTime; });
   ok(true, 'pencil gives flight 1 its own tee time');
-  await A.fill('#flGap', '12'); await A.press('#flGap', 'Tab');
+  await A.waitForTimeout(150); await A.fill('#flGap', '12'); const tick = () => A.evaluate(() => window.PMModel.feed(window.PMAdminState.gid, window.PMAdminState.ev._id, 'info', 'a member does something')); await tick(); await A.waitForTimeout(120); await A.press('#flGap', 'Tab');
   await A.waitForFunction(() => window.PMAdminState.flights.find(x => x._id === 'f2').time === '10:32' && window.PMAdminState.flights.find(x => x._id === 'f1').time === '10:05');
   ok(true, 'minutes between flights retimes the others, flight 1 keeps its own time');
   await A.click('#fPub'); await A.waitForSelector('#simReal');
