@@ -77,7 +77,7 @@ function png() {
   await P1.fill('#ln', 'Robbie B.'); await P1.click('#lgo');
   await P1.waitForSelector('[data-date]'); await shot(P1, 'player-poll-from-link');
   ok(true, 'link lands on the date poll after sign-in');
-  ok(await P1.$eval('#pollSend', b => b.textContent.includes("I can't play") && !b.disabled), 'without a date the member can send: I can\'t play');
+  ok(await P1.$eval('#pollSend', b => b.textContent.includes('Send without a date') && !b.disabled), 'the member can also send without a date');
   await P1.click('[data-date]'); await P1.waitForFunction(() => document.body.innerText.includes('✓ I can') && document.body.innerText.includes('Not sent yet'));
   ok(await A.evaluate(() => window.PMAdminState.avail.length) === 0, 'a clicked date is not sent before Send');
   await P1.click('#pollSend'); await P1.waitForFunction(() => document.body.innerText.includes('Your answer is sent') && !document.querySelector('[data-date]'));
@@ -96,7 +96,7 @@ function png() {
   const fresh = await ctx.newPage(); await fresh.goto(BASE + 'guide/'); ok(await fresh.evaluate(() => localStorage.getItem('pm_mode')) === null, 'demo mode is not remembered outside its own tab'); await fresh.close();
   await A.click('a[href="#home"]'); await A.waitForSelector('[data-approve]'); await A.click('[data-approve]');
   await P2.waitForSelector('[data-date]', { timeout: 8000 });
-  await P2.click('#pollSend'); await P2.waitForFunction(() => document.body.innerText.includes("can't play on these dates"));
+  await P2.click('#pollSend'); await P2.waitForFunction(() => document.body.innerText.includes('You gave no dates'));
   ok(true, 'Sanne approved, sends the poll without a date');
 
   console.log('Admin: availability, pick a date, step 3');
@@ -169,7 +169,7 @@ function png() {
   while (n++ < 200) {
     const kind = await P1.evaluate(() => document.querySelector('.keypad') ? 'score' : document.querySelector('#pinWho') ? 'pin' : 'none');
     if (kind === 'none') break;
-    if (kind === 'pin') { if (await P1.$eval('.sheet h2', h => h.textContent.includes('hole 10'))) { await P1.selectOption('#pinWho', { label: 'Sanne P.' }); await P1.fill('#pinM', '3,0'); await P1.click('#pinGo'); } else await P1.click('#pinSkip'); await P1.waitForTimeout(40); continue; }
+    if (kind === 'pin') { if (await P1.$eval('.sheet h2', h => h.textContent.includes('hole 10'))) { await P1.selectOption('#pinWho', { label: 'Sanne P.' }); await P1.fill('#pinM', '1,2'); await P1.click('#pinGo'); } else await P1.click('#pinSkip'); await P1.waitForTimeout(40); continue; }
     const info = await P1.$eval('.sheet', s => s.innerText);
     const hole = +/Hole (\d+)/.exec(info)[1];
     if (/Sanne/.test(info)) sanneTaps++;

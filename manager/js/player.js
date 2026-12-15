@@ -229,18 +229,18 @@
     return page(head(g.name || 'Group', esc((ev && ev.courseName) || g.courseName || ''), 't', true), body);
   }
   function evLine(ev) { return esc(ev.courseName || '') + ' · ' + (ev.holes || 9) + ' holes · ' + (ev.format === 'net' ? 'Net strokeplay' : 'Stableford') + ((ev.ctpHoles || []).length ? ' · closest to the pin ' + ev.ctpHoles.join(', ') : '') + (ev.cap != null && ev.cap !== '' ? ' · max handicap ' + ev.cap : ''); }
-  /** Date poll: choose dates, then Send. Sent without dates means "I can't play on these dates"; registering later stays possible. */
+  /** Date poll: choose dates, then Send. Sent without dates only means: no availability given. Whether someone plays is decided at registration (I'm in / I'm not in / no answer). */
   function pollSel(ev) { if (!S.poll || S.poll.eid !== ev._id) S.poll = { eid: ev._id, sel: null, open: null }; return S.poll.sel || (S.myAvail && S.myAvail.dates) || []; }
   function pollCard(ev) {
     var sel = pollSel(ev).filter(function (d) { return (ev.pollDates || []).indexOf(d) >= 0; }), saved = S.myAvail ? (S.myAvail.dates || []) : null;
     var changed = !saved || (S.poll.sel && S.poll.sel.slice().sort().join() !== saved.slice().sort().join()), open = S.poll.open == null ? !saved : S.poll.open;
-    var sentLine = saved ? (saved.length ? 'You can play: ' + saved.map(U.fmtDate).join(', ') : 'You can\'t play on these dates') : '';
+    var sentLine = saved ? (saved.length ? 'You can play: ' + saved.map(U.fmtDate).join(', ') : 'You gave no dates. You can still register when registration opens') : '';
     return '<div class="p-card col"><button class="foldhead" id="pollFold" aria-expanded="' + open + '"><span class="col" style="gap:8px"><span class="row" style="gap:8px"><span class="pill gold">DATE POLL</span>' + (saved && !changed ? '<span class="pill">✓ SENT</span>' : '') + '</span><b>' + esc(ev.name) + '</b></span><i aria-hidden="true">' + (open ? '▴' : '▾') + '</i></button>' +
       (saved ? '<div class="ok"><b>Your answer is sent.</b> ' + sentLine + '.' + (open ? '' : ' Open this to change it.') + '</div>' : open ? '' : '<div class="note">You have not answered yet.</div>') +
       (!open ? '' : '<div class="small muted">' + evLine(ev) + '</div>' +
-        '<p style="margin:0"><b>Click the dates you can play, then click Send.</b>' + (ev.answerBy ? ' Answer before ' + esc(ev.answerBy) + '.' : '') + ' Can\'t play on any of them? Send without a date. You can still register later if it turns out you can play.</p>' +
+        '<p style="margin:0"><b>Click the dates you can play, then click Send.</b>' + (ev.answerBy ? ' Answer before ' + esc(ev.answerBy) + '.' : '') + ' Don\'t know yet? You can send without a date, and you can always register later, also for a date you did not pick.</p>' +
         (ev.pollDates || []).map(function (d) { var on = sel.indexOf(d) >= 0; return '<button class="datebtn' + (on ? ' on' : '') + '" data-date="' + d + '" aria-pressed="' + on + '"><span>' + U.fmtDate(d) + '</span><b>' + (on ? '✓ I can' : '') + '</b></button>'; }).join('') +
-        '<button class="btn big" id="pollSend"' + (changed ? '' : ' disabled') + '>' + (!changed ? '✓ Sent' : saved ? 'Send changes' : sel.length ? 'Send ' + sel.length + (sel.length === 1 ? ' date' : ' dates') : 'Send: I can\'t play') + '</button>' +
+        '<button class="btn big" id="pollSend"' + (changed ? '' : ' disabled') + '>' + (!changed ? '✓ Sent' : saved ? 'Send changes' : sel.length ? 'Send ' + sel.length + (sel.length === 1 ? ' date' : ' dates') : 'Send without a date') + '</button>' +
         '<div class="small muted">' + (changed ? (saved ? 'Your changes are not sent yet.' : 'Not sent yet.') : 'You can change this until the organizer picks the date.') + '</div>') + '</div>';
   }
   function registerCard(ev) {
@@ -555,7 +555,7 @@
     if (q('#pollSend')) q('#pollSend').onclick = function () {
       var ev = S.ev, mine = pollSel(ev).filter(function (d) { return (ev.pollDates || []).indexOf(d) >= 0; }); this.disabled = true;
       M.setAvailability(S.gid, ev._id, S.user.uid, S.me.name, mine).then(function () {
-        S.myAvail = { dates: mine }; S.poll = { eid: ev._id, sel: null, open: false }; U.toast(mine.length ? 'Sent: the organizer has your dates' : 'Sent: you can\'t play on these dates'); render(); window.scrollTo(0, 0);
+        S.myAvail = { dates: mine }; S.poll = { eid: ev._id, sel: null, open: false }; U.toast(mine.length ? 'Sent: the organizer has your dates' : 'Sent without dates. You can still register later'); render(); window.scrollTo(0, 0);
       }).catch(function (e) { U.fail(e); drawn.html = null; render(); });
     };
     if (q('#in')) q('#in').onclick = function () { M.answer(S.gid, S.ev._id, Object.assign({ _id: S.user.uid }, S.me), 'in').then(function () { U.toast('You are in'); }).catch(U.fail); };
