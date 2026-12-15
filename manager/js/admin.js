@@ -71,7 +71,7 @@
   function scoreOpts(ev) { var lp = loop(); return M.opts(ev || S.ev, S.evCourse, lp); }
   function board(ev) { return M.board(ev || S.ev, loop(), S.entries, S.scores, scoreOpts(ev)); }
   function autoConclude() {
-    if (!S.ev || S.ev.status !== 'live' || !loop()) return;
+    if (!S.ev || S.ev.status !== 'live' || S.ev.reopenedAt || !loop()) return;
     if (M.allComplete(board(), S.flights)) M.conclude(S.gid, S.ev._id).then(function () { U.toast('Round concluded: every flight is in'); }).catch(U.fail);
   }
   function approvedMembers() { return S.members.filter(function (m) { return m.status === 'approved'; }); }
@@ -786,8 +786,9 @@
     }).join('');
     var anyDemo = S.flights.some(function (f) { return !f.uids || !f.uids.length; });
     var rb = { ranked: C.rank(b.ranked, fmt), nines: C.rank(b.nines, fmt).map(function (r) { r.pos = null; return r; }), waiting: b.waiting };
-    return shell('<div class="m-head"><div><span class="pill">LIVE</span><h1 style="margin-top:6px">' + esc(ev.name) + '</h1><p class="muted" style="margin:6px 0 0">' + formatName(ev.format) + ' · ' + lp.holes + ' holes · concludes on its own when every flight has entered its last hole</p></div>' +
-      '<div class="row">' + (anyDemo ? '<button class="btn gold" id="sim3">Test: play 3 holes for demo flights</button><button class="btn gold" id="simAll">Test: finish demo flights</button>' : '') + '<button class="btn gold" id="simReal" title="Fills only the empty holes. Scores already entered stay.">Test: finish all flights</button>' + '</div></div>' +
+    return shell('<div class="m-head"><div><span class="pill">LIVE</span><h1 style="margin-top:6px">' + esc(ev.name) + '</h1><p class="muted" style="margin:6px 0 0">' + formatName(ev.format) + ' · ' + lp.holes + ' holes · ' + (ev.reopenedAt ? 'reopened for corrections' : 'concludes on its own when every flight has entered its last hole') + '</p></div>' +
+      '<div class="row">' + (ev.reopenedAt ? '<button class="btn" id="closeAgain">Close round</button>' : '') + (anyDemo ? '<button class="btn gold" id="sim3">Test: play 3 holes for demo flights</button><button class="btn gold" id="simAll">Test: finish demo flights</button>' : '') + '<button class="btn gold" id="simReal" title="Fills only the empty holes. Scores already entered stay.">Test: finish all flights</button>' + '</div></div>' +
+      (ev.reopenedAt ? '<div class="note">The round is open for corrections. Players can change the scores of their own flight in the app. Click Close round when the scores are right; the results and the season then update.</div>' : '') +
       '<div class="grid">' + fl + '</div><div class="row" style="align-items:flex-start;gap:20px"><section class="card" style="flex:999 1 460px;min-width:0;padding:16px 8px 8px">' +
       '<div class="chips" style="padding:0 10px 10px"><button class="chip' + (fmt === 'stableford' ? ' on' : '') + '" data-fmt="stableford">Stableford</button><button class="chip' + (fmt === 'net' ? ' on' : '') + '" data-fmt="net">Net</button></div>' +
       boardHtml(rb, fmt, false) + '</section><aside class="col" style="flex:1 1 260px">' + sideGames(b) +
@@ -796,6 +797,7 @@
   }
   function bindLive() {
     document.querySelectorAll('[data-fmt]').forEach(function (b) { b.onclick = function () { S.fmt = b.dataset.fmt; render(); }; });
+    if ($('#closeAgain')) $('#closeAgain').onclick = function () { M.closeAgain(S.gid, S.ev._id).then(function () { U.toast('Round closed'); go('results'); }).catch(U.fail); };
     if ($('#sim3')) $('#sim3').onclick = function () { var lp = loop(), done = 0, demoIds = {};
       S.flights.forEach(function (f) { if (!f.uids || !f.uids.length) f.entryIds.forEach(function (id) { demoIds[id] = true; }); });
       S.scores.forEach(function (s) { if (demoIds[s._id]) done = Math.max(done, Object.keys(s.h || {}).length); }); SEED.playOtherFlights(S.gid, S.ev, lp, S.entries, S.flights, Math.min(lp.holes, done + 3)).catch(U.fail); };
@@ -838,7 +840,7 @@
       '<p class="small muted" style="margin:8px 14px 6px">Score corrections by flight members are listed in Edited, so you can check them before closing the month.</p></section><aside class="col" style="flex:1 1 260px">' + sideGames(b) + '</aside></div>');
   }
   function bindResults() {
-    if ($('#reopen')) $('#reopen').onclick = function () { if (confirm('Reopen the round? Scores can be changed again.')) M.reopen(S.gid, S.ev._id).then(function () { go('live'); }).catch(U.fail); };
+    if ($('#reopen')) $('#reopen').onclick = function () { if (confirm('Reopen the round? Players can change the scores of their own flight again, until you close the round.')) M.reopen(S.gid, S.ev._id, S.flights).then(function () { go('live'); }).catch(U.fail); };
     if ($('#share')) $('#share').onclick = function () {
       var ev = S.ev, b = board(ev), t = resultsText(ev, b, M.prizeRanking(b));
       if (navigator.share) navigator.share({ title: ev.name + ' results', text: t }).catch(function () {});

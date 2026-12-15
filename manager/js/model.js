@@ -10,7 +10,7 @@
  *   events/{eid}                              {name, status: draft|poll|open|live|done|cancelled, pollDates, answerBy, invitedAt, date,
  *                                              closesAt, firstTee, interval, startType, courseId, courseName, loopName, holes,
  *                                              format, ctpHoles, birdiePrize, cap, handicapsLocked, flightSize,
- *                                              flightsPublished, concludedAt}
+ *                                              flightsPublished, concludedAt, reopenedAt (set while a concluded round is open for corrections)}
  *     availability/{memberId}                 {dates: [..], name}
  *     entries/{memberId | guest-...}          {name, hcp, gender, tee, nine: null|front|back, request: null|first|last (noted by the admin), answer: in|out, guest, uid, flightId, checked}
  *     flights/{fid}                           {no, time, startHole, entryIds, uids, scorerUid, scorerName}
@@ -216,7 +216,7 @@
     /** Finish every flight and conclude (test button and admin override). */
     finishAll: function (gid, eid, flights) {
       var ops = flights.map(function (f) { return { type: 'update', path: E(gid, eid) + '/flights/' + f._id, data: { finishedAt: D.now() } }; });
-      ops.push({ type: 'update', path: E(gid, eid), data: { status: 'done', concludedAt: D.now() } });
+      ops.push({ type: 'update', path: E(gid, eid), data: { status: 'done', concludedAt: D.now(), reopenedAt: null } });
       return D.batch(ops);
     },
     setFlightTime: function (gid, eid, fid, time) { return D.update(E(gid, eid) + '/flights/' + fid, { time: time, customTime: true }); },
@@ -228,7 +228,7 @@
       });
       return ops.length ? D.batch(ops) : Promise.resolve();
     },
-    publishFlights: function (gid, eid) { return D.update(E(gid, eid), { flightsPublished: true, status: 'live', handicapsLocked: true }); },
+    publishFlights: function (gid, eid) { return D.update(E(gid, eid), { flightsPublished: true, status: 'live', handicapsLocked: true, reopenedAt: null }); },
 
     /* ── round ── */
     claimScorer: function (gid, eid, fid, user) { return D.update(E(gid, eid) + '/flights/' + fid, { scorerUid: user.uid, scorerName: user.displayName || 'Player', scorerAt: D.now() }); },
@@ -249,7 +249,14 @@
     },
     feed: function (gid, eid, type, text) { return D.add(E(gid, eid) + '/feed', { type: type, text: text, at: D.now() }); },
     conclude: function (gid, eid) { return D.update(E(gid, eid), { status: 'done', concludedAt: D.now() }); },
-    reopen: function (gid, eid) { return D.update(E(gid, eid), { status: 'live', concludedAt: null }); },
+    /** Reopen a concluded round for corrections: every flight can change scores again, and the round does not
+     *  conclude on its own any more (all holes are already in); the admin closes it with closeAgain. */
+    reopen: function (gid, eid, flights) {
+      var ops = (flights || []).map(function (f) { return { type: 'update', path: E(gid, eid) + '/flights/' + f._id, data: { finishedAt: null, finishedBy: null } }; });
+      ops.push({ type: 'update', path: E(gid, eid), data: { status: 'live', concludedAt: null, reopenedAt: D.now() } });
+      return D.batch(ops);
+    },
+    closeAgain: function (gid, eid) { return D.update(E(gid, eid), { status: 'done', concludedAt: D.now(), reopenedAt: null }); },
 
     /* ── leaderboard ── */
     /** Leaderboard. opts: {cap, nineLoop} from M.opts. 9-of-18 players are listed apart and never ranked. */

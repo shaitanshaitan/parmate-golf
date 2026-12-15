@@ -186,6 +186,19 @@ function png() {
   ok(/Hole 10 · Sanne P\./.test(res), 'Sanne can win closest to the pin on hole 10');
   ok(/Edited/.test(res), 'results show the Edited column');
   await shot(A, 'admin-results-18');
+
+  console.log('Admin reopens the round, Robbie corrects a score, admin closes it again');
+  await A.click('#reopen'); await A.waitForSelector('#closeAgain'); await A.waitForTimeout(400);
+  ok(await A.evaluate(() => window.PMAdminState.ev.status) === 'live', 'reopened round stays open');
+  const robbie = await A.evaluate(() => window.PMAdminState.entries.find(x => x.name === 'Robbie B.')._id);
+  await P1.goto(BASE + 'play/?local=1#card'); await P1.waitForSelector(`[data-cell="${robbie}:1"]`);
+  await P1.click(`[data-cell="${robbie}:1"]`); await P1.click('.keypad button[data-k="6"]');
+  await A.waitForFunction(id => window.PMAdminState.scores.find(s => s._id === id).h['1'] === 6, robbie); await A.waitForTimeout(300);
+  ok(await A.evaluate(() => window.PMAdminState.ev.status) === 'live', 'score corrected, round does not close by itself');
+  await shot(A, 'admin-reopened');
+  await A.click('#closeAgain'); await A.waitForSelector('#share');
+  ok(await A.evaluate(() => window.PMAdminState.ev.status === 'done' && !window.PMAdminState.ev.reopenedAt), 'admin closes the round; results are back');
+
   await A.click('a[href="#season"]'); await A.waitForFunction(() => document.body.innerText.includes('Season points rule') && document.querySelector('.podium-row'));
   const seasonTxt = await text(A);
   ok(/Sanne P\. 9 holes only\s+0\s+\d+/.test(seasonTxt), 'season: Sanne listed with 9-hole points only (played 0)');

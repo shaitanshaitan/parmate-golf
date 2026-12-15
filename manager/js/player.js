@@ -365,7 +365,7 @@
     S.sheet = nextCell(entryId, hole); render(); maybeConclude();
   }
   function maybeConclude() {
-    var lp = loop(); if (!lp || !S.ev || S.ev.status !== 'live') return;
+    var lp = loop(); if (!lp || !S.ev || S.ev.status !== 'live' || S.ev.reopenedAt) return; // a reopened round is closed by the admin
     if (M.allComplete(boardOf(), S.flights)) M.conclude(S.gid, S.ev._id).catch(function () {});
   }
 
