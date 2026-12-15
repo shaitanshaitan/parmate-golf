@@ -33,7 +33,8 @@ function png() {
   const A = await open('?local=1', LAP);
   await A.evaluate(() => { Object.keys(localStorage).filter(k => k.indexOf('pmdb:') === 0 || /^pm_/.test(k)).forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); });
   await A.reload();
-  for (let i = 0; i < 5 && !(await A.$('#demoGo, #cgGo')); i++) { await A.fill('#lname', 'Robbie B.'); await A.click('#lgo'); await A.waitForTimeout(300); }
+  await A.fill('#lname', 'Robbie B.'); await A.waitForTimeout(400);
+  ok(await A.$eval('#lname', i => i.value) === 'Robbie B.', 'typed name stays while the page loads'); await A.click('#lgo');
   await A.waitForSelector('#demoGo'); await A.click('#demoGo');
   await A.waitForSelector('#newCode');
   const code = (await A.textContent('.m-head .card div div:nth-child(2)')).trim();
@@ -175,7 +176,10 @@ function png() {
   await shot(P1, 'player-flight-finished');
 
   console.log('Admin: finish the other flights, results and season');
-  await A.click('a[href="#live"]'); await A.waitForSelector('#simReal'); await A.click('#simReal');
+  await A.click('a[href="#live"]'); await A.waitForSelector('#sim3'); await A.click('#sim3');
+  await A.waitForFunction(() => window.PMAdminState.flights.some(f => f.scorerUid === null && f.entryIds.every(id => Object.keys((window.PMAdminState.scores.find(s => s._id === id) || { h: {} }).h).length === 3)));
+  ok(true, 'demo flights play 3 holes while a real flight keeps its own scores');
+  await A.click('#simReal');
   await A.waitForFunction(() => window.PMAdminState.ev && window.PMAdminState.ev.status === 'done', null, { timeout: 8000 });
   ok(true, 'round concluded automatically');
   await A.click('a[href="#results"]'); await A.waitForSelector('#share');
@@ -198,6 +202,18 @@ function png() {
   await shot(A, 'admin-reopened');
   await A.click('#closeAgain'); await A.waitForSelector('#share');
   ok(await A.evaluate(() => window.PMAdminState.ev.status === 'done' && !window.PMAdminState.ev.reopenedAt), 'admin closes the round; results are back');
+
+  console.log('Admin corrects a score on the scorecard of the whole leaderboard');
+  const total = () => A.evaluate(id => { const S = window.PMAdminState, h = S.scores.find(s => s._id === id).h; return Object.values(h).reduce((a, b) => a + b, 0); }, robbie);
+  const was = await total();
+  await A.click('a[href="#scores"]'); await A.waitForSelector('.fixt'); await shot(A, 'admin-scores');
+  ok(await A.$$eval('.fixt tbody tr', t => t.length) === await A.evaluate(() => window.PMAdminState.entries.filter(e => e.answer === 'in').length), 'scorecard shows every player');
+  await A.click(`[data-fix="${robbie}:1"]`); await A.waitForSelector('#fixYes[disabled]'); await A.click('[data-fv="4"]'); await A.waitForSelector('#fixYes:not([disabled])'); await shot(A, 'admin-score-sheet'); await A.click('#fixYes');
+  await A.waitForSelector(`[data-fix="${robbie}:1"].fixed`);
+  ok(await total() === was - 2 && await A.evaluate(() => window.PMAdminState.ev.status) === 'done', 'score corrected from 6 to 4, the round stays concluded');
+  await A.click('a[href="#results"]'); await A.waitForSelector('#share');
+  ok((await text(A)).includes('hole 1, was 6, by Robbie B.'), 'results show what it was and who corrected it');
+  await P1.goto(BASE + 'play/?local=1#board'); await P1.waitForSelector('.lb-row');
 
   await A.click('a[href="#season"]'); await A.waitForFunction(() => document.body.innerText.includes('Season points rule') && document.querySelector('.podium-row'));
   const seasonTxt = await text(A);
@@ -259,7 +275,12 @@ function png() {
   await A.waitForSelector('#evCancel'); await A.click('#evCancel');
   await A.waitForFunction(() => window.PMAdminState.events.some(e => e.name === 'July tournament' && e.status === 'cancelled'));
   ok(true, 'event with an open date poll cancelled');
-  await P2.goto(BASE + 'play/?local=1#group'); await P2.waitForFunction(() => document.body.innerText.includes('July tournament is cancelled'));
+  await P2.goto(BASE + 'play/?local=1#home'); await P2.waitForSelector('.pa-cover'); await shot(P2, 'player-home');
+  await P2.click('.pa-play'); await P2.waitForFunction(() => document.body.innerText.includes('Not part of this test'));
+  await P2.click('#menuGo'); await P2.waitForSelector('#menuT'); await shot(P2, 'player-menu');
+  await P2.click('#menuT'); await P2.waitForSelector('[data-open]'); await shot(P2, 'player-groups'); await P2.click('[data-open]');
+  ok(true, 'member side looks like the app: home, menu, Tournaments, group');
+  await P2.waitForFunction(() => document.body.innerText.includes('July tournament is cancelled'));
   ok(true, 'members see that the event is cancelled');
   await A.click('a[href="#settings"]'); await A.waitForSelector('.addadmin');
   ok(await A.$('.addrow #roleWho') !== null, 'add admin row with labelled member and role fields');

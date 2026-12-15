@@ -14,7 +14,7 @@
  *     availability/{memberId}                 {dates: [..], name}
  *     entries/{memberId | guest-...}          {name, hcp, gender, tee, nine: null|front|back, request: null|first|last (noted by the admin), answer: in|out, guest, uid, flightId, checked}
  *     flights/{fid}                           {no, time, startHole, entryIds, uids, scorerUid, scorerName}
- *     scores/{entryId}                        {flightId, h: {"1": 4}, by: {"1": uid}, updatedAt}
+ *     scores/{entryId}                        {flightId, h: {"1": 4}, by: {"1": uid}, fix: {"1": {from, name, at}} (corrected by the organizer), updatedAt}
  *     pins/{hole}                             {entryId, name, metres, flightId, at}
  *     feed/{id}                               {text, type: birdie|pin|lead|info, at}
  */
@@ -120,6 +120,7 @@
         if (!gc) throw new Error('Code not found');
         return D.set(G(gc.groupId) + '/members/' + user.uid, { name: profile.name || user.displayName, hcp: +profile.hcp,
           gender: profile.gender || 'M', status: 'pending', uid: user.uid, demo: false, code: code, requestedAt: D.now() })
+          .then(function () { return D.auth.setName(profile.name || user.displayName); })
           .then(function () { var u = {}; u[gc.groupId] = true; return D.set('users/' + user.uid, { groups: u, name: profile.name || user.displayName }, { merge: true }); })
           .then(function () { return gc; });
       });
@@ -236,6 +237,13 @@
       var h = {}; h[String(hole)] = value; var by = {}; by[String(hole)] = uid;
       return D.set(E(gid, eid) + '/scores/' + entryId, { flightId: fid, h: h, by: by, updatedAt: D.now() }, { merge: true });
     },
+    /** The organizer corrects one score, in a live or a concluded round. What it was and who changed it stays with the score. */
+    correctScore: function (gid, ev, entry, hole, value, from, user) {
+      var k = String(hole), h = {}, by = {}, fix = {}; h[k] = value; by[k] = user.uid; fix[k] = { from: from == null ? null : from, name: user.displayName || 'Organizer', at: D.now() };
+      var ops = [{ type: 'set', path: E(gid, ev._id) + '/scores/' + entry._id, data: { flightId: entry.flightId || null, h: h, by: by, fix: fix, updatedAt: D.now() }, merge: true }];
+      if (ev.status === 'done') ops.push({ type: 'update', path: E(gid, ev._id), data: { correctedAt: D.now() } }); // results and season count again
+      return D.batch(ops);
+    },
     /** Closest to the pin; guests don't play for side games. */
     setPin: function (gid, eid, hole, pin) {
       var p = E(gid, eid) + '/pins/' + hole;
@@ -265,7 +273,7 @@
       var byId = {}; scores.forEach(function (s) { byId[s._id] = s; });
       var rows = entries.filter(function (e) { return e.answer === 'in'; }).map(function (e) {
         var s = byId[e._id], t = C.playerTotals(e, loop, s ? s.h : null, opts);
-        return { id: e._id, name: e.name, hcp: e.hcp, guest: !!e.guest, nine: t.nine, flightId: e.flightId, by: s ? s.by || {} : {}, totals: t };
+        return { id: e._id, name: e.name, hcp: e.hcp, guest: !!e.guest, nine: t.nine, flightId: e.flightId, by: s ? s.by || {} : {}, fix: s ? s.fix || {} : {}, totals: t };
       });
       var started = rows.filter(function (r) { return r.totals.thru > 0; });
       var waiting = rows.filter(function (r) { return r.totals.thru === 0; });

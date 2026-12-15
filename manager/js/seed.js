@@ -12,7 +12,11 @@
     ['Joost N.', 14.7, 'M'], ['Kim L.', 24.0, 'F']
   ];
 
+  /** Flights with only demo members (their uid starts with "demo-app-") or guests: nobody scores them on a phone. */
+  function isDemoFlight(f) { return !(f.uids || []).some(function (u) { return u.indexOf('demo-app-') !== 0; }); }
+
   var S = {
+    isDemoFlight: isDemoFlight,
     /** The Internationals with 12 fake members (with the app), the signed-in user as owner and player, and next month's event as a draft (step 1). */
     /** Add the 12 fake members (with the app) to an existing group; existing ones are kept. */
     addDemoMembers: function (gid) {
@@ -58,7 +62,7 @@
       opts = opts || {}; var have = {}; (opts.scores || []).forEach(function (sc) { have[sc._id] = sc.h || {}; });
       var ops = [], uid = (D.auth.current() || {}).uid || 'demo';
       flights.forEach(function (f) {
-        if (f.uids && f.uids.length && !opts.includeReal) return; // a real player scores this flight
+        if (!isDemoFlight(f) && !opts.includeReal) return; // a real player scores this flight
         var n = Math.min(loop.holes, upTo || loop.holes);
         f.entryIds.forEach(function (id) {
           var e = entries.filter(function (x) { return x._id === id; })[0]; if (!e) return;

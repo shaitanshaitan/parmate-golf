@@ -7,7 +7,7 @@
   var D = window.PMDB, M = window.PMModel, C = window.PMCore, U = window.PMUI;
   var esc = U.esc, $ = function (s) { return document.querySelector(s); };
   var PKEY = 'pm_pending_scores';
-  var S = { user: null, route: 't', groups: [], gid: null, group: null, me: null, members: [], events: [], ev: null, entries: [], flights: [],
+  var S = { user: null, route: 'home', menuOpen: false, groups: [], gid: null, group: null, me: null, members: [], events: [], ev: null, entries: [], flights: [],
     scores: [], pins: [], feed: [], myAvail: null, course: null, un: [], unE: [], boardFmt: null, sheet: null, season: null, pending: loadPending(), syncWarn: false };
 
   /* ───────── offline-safe score queue (same idea as Live 1vs1) ───────── */
@@ -52,7 +52,9 @@
   function openGroup(gid) {
     clear(S.un); clear(S.unE); S.gid = gid; S.ev = null; S.season = null; localStorage.setItem('pm_play_gid', gid);
     S.un.push(D.watchDoc(M.G(gid) + '/members/' + S.user.uid, function (m) {
-      var was = S.me && S.me.status; S.me = m; render();
+      var was = S.me && S.me.status; S.me = m; if (m) S.linkNotMember = false;
+      S.groups.forEach(function (g) { if (g.gid === gid && m) { if (m.status === 'approved' && g.status !== 'approved') D.get(M.G(gid)).then(function (x) { if (x) { g.name = x.name; g.logo = x.logo; render(); } }).catch(function () {}); g.status = m.status; g.member = m; } });
+      render();
       if (m && m.status === 'approved' && was !== 'approved') watchApproved(gid);
     }));
   }
@@ -113,36 +115,63 @@
     return true;
   }
   window.addEventListener('hashchange', function () {
-    S.route = location.hash.slice(1) || 't'; S.sheet = null; readLink();
+    S.route = location.hash.slice(1) || 'home'; S.sheet = null; S.menuOpen = false; readLink();
     if (S.route.indexOf('ev/') === 0 && S.user && S.groups) followLink(); else render();
   });
 
   /* ───────── shell pieces ───────── */
-  function head(title, sub, back, tabs) {
-    return U.testbar() + '<header class="p-head' + (tabs ? ' green' : '') + '"><div class="p-bar">' +
-      (back ? '<a class="p-icon" href="#' + back + '" aria-label="Back">‹</a>' : '<a class="p-icon" href="#menu" aria-label="Menu">☰</a>') +
-      '<div style="flex:1;min-width:0"><h1>' + esc(title) + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>' +
-      (S.gid && S.me && S.me.status === 'approved' ? '<a class="p-icon" href="#feed" aria-label="Notifications">🔔</a>' : '') + '</div>' +
-      (tabs ? '<nav class="p-tabs" style="margin-top:12px">' + [['group', 'Events'], ['board', 'Leaderboard'], ['season', 'Season']].map(function (t) {
-        return '<a href="#' + t[0] + '" class="' + (S.route === t[0] ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</nav>' : '') + '</header>';
+  var ICON = {
+    buddy: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 19.5c.6-3 3.2-4.8 6.5-4.8 1.5 0 2.8.4 3.9 1.1"/><line x1="18" y1="13" x2="18" y2="20"/><line x1="14.5" y1="16.5" x2="21.5" y2="16.5"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2H4.5L6 16z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+    menu: '<line x1="5" y1="8" x2="19" y2="8"/><line x1="5" y1="12" x2="19" y2="12"/><line x1="5" y1="16" x2="19" y2="16"/>',
+    home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+    info: '<circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="17"/><circle cx="12" cy="7.5" r=".6" fill="currentColor"/>'
+  };
+  function svg(k, n) { return '<svg width="' + n + '" height="' + n + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[k] + '</svg>'; }
+  /** The real app's header. Items outside Tournaments are there for the look; they say so when clicked (data-off). */
+  function appHead() {
+    return '<div class="pa-head"><a class="pa-logo" href="#home"><img src="img/crown.png" alt="">Parmate</a><div class="pa-icons">' +
+      '<button class="pa-ic" data-off aria-label="Add buddy">' + svg('buddy', 18) + '</button><button class="pa-ic" id="bell" aria-label="Notifications">' + svg('bell', 18) + '</button>' +
+      '<button class="pa-ic" id="menuGo" aria-label="Menu">' + svg('menu', 18) + '</button></div></div>';
   }
-  function page(h, body) { return '<div class="p-shell">' + h + '<main class="p-main">' + body + '</main></div>' + (S.sheet ? sheetHtml() : ''); }
+  function dock() {
+    return '<div class="pa-dock"><nav class="pa-nav" aria-label="App"><a class="pa-tab' + (S.route === 'home' ? ' on' : '') + '" href="#home">' + svg('home', 22) + 'Home</a>' +
+      '<button class="pa-tab" data-off><img src="img/nav-teams.svg" alt="">Teams</button><span></span><button class="pa-tab" data-off><img src="img/nav-matches.svg" alt="">Matches</button>' +
+      '<button class="pa-tab" data-off>' + svg('info', 22) + 'Info</button></nav><button class="pa-play" data-off>PLAY<br>GOLF</button></div>';
+  }
+  function head(title, sub, back, tabs) {
+    return '<div class="pa-top">' + U.testbar() + appHead() + '<div class="pa-title"><h1>' + esc(title) + '</h1><a class="pa-back" href="#' + (back || 'home') + '">BACK</a></div></div>' +
+      (tabs ? '<nav class="pa-tabs" aria-label="Group">' + [['group', 'Events'], ['board', 'Leaderboard'], ['season', 'Season']].map(function (t) {
+        return '<a href="#' + t[0] + '" class="' + (S.route === t[0] ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</nav>' : '') +
+      (sub ? '<div class="pa-sub">' + sub + '</div>' : '');
+  }
+  function page(h, body, cls) { return '<div class="p-shell">' + h + '<main class="p-main' + (cls ? ' ' + cls : '') + '">' + body + '</main>' + dock() + '</div>' + (S.sheet ? sheetHtml() : '') + (S.menuOpen ? menuHtml() : ''); }
+  function myName() { var g = S.groups.filter(function (x) { return x.member && x.member.name; })[0]; return (S.me && S.me.name) || (g && g.member.name) || S.user.displayName || S.user.email || ''; }
+  function myHcp() { var g = S.groups.filter(function (x) { return x.member && x.member.hcp != null; })[0]; return S.me && S.me.hcp != null ? S.me.hcp : g ? g.member.hcp : null; }
 
-  /* P0 sign in + app menu */
+  /* P0 sign in, home, app menu */
   function vSignIn() {
     var local = D.mode === 'local';
-    return page(head('Parmate', 'Player app · Tournaments demo', null), (S.link ? '<div class="ok">Sign in once and you land on the date poll of your group\'s event.</div>' : '') + '<div class="p-card col"><h2>Sign in</h2>' + (local
+    return U.testbar() + '<div class="pa-splash"><div class="brand"><img src="img/crown.png" alt=""><b>Parmate</b><span>MEMBER SIDE · TEST</span></div>' +
+      (S.link ? '<div class="ok">Sign in once and you land on the date poll of your group\'s event.</div>' : '') + '<div class="p-card col"><h2>Sign in</h2>' + (local
       ? '<p class="muted small" style="margin:0">Demo mode in this browser. Use the same name as on the manager page to play as the organizer, or a new name to try joining.</p><div class="field"><label for="ln">Your name</label><input id="ln" placeholder="e.g. Jan de Vries" autocomplete="name"></div><button class="btn big" id="lgo">Sign in</button>'
-      : '<button class="btn sec" id="gGo">Continue with Google</button><div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="email"></div><div class="field"><label for="pw">Password</label><input id="pw" type="password"></div><button class="btn big" id="eGo">Sign in</button><button class="btn link" id="eNew">Create an account with this email</button>') + '</div>');
+      : '<div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="email"></div><div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"></div><button class="btn big" id="eGo">Sign in</button><button class="btn sec" id="gGo">Continue with Google</button><button class="btn link" id="eNew">Create an account with this email</button>') + '</div></div>';
   }
-  function vMenu() {
-    var items = [['Team handicap', false], ['Live 1vs1', false], ['My courses', false], ['Tournaments', true], ['Settings', false]];
-    return page(head('Parmate', 'Signed in as ' + esc(S.user.displayName || S.user.email), null),
-      '<div class="p-card" style="padding:6px 0">' + items.map(function (i) {
-        return i[1] ? '<a href="#t" class="row" style="padding:14px 18px;color:var(--ink);font-weight:600;justify-content:space-between">Tournaments <span class="pill gold">NEW</span></a>'
-          : '<div class="row muted" style="padding:14px 18px;border-bottom:1px solid var(--line)">' + i[0] + ' <span class="small">(in the real app)</span></div>';
-      }).join('') + '</div><p class="muted small" style="margin:0">This page shows only the new Tournaments part. In the real app it sits under the menu and loads when tapped, so the rest of the app stays the same.</p>' +
-      '<button class="btn link" id="so">Sign out</button>');
+  function vHome() {
+    var h = myHcp();
+    return page('<div class="pa-top">' + U.testbar() + appHead() + '</div>',
+      '<div class="pa-cover">' + U.av(myName(), 74) + '<div class="st"><div><b>0</b>BUDDIES</div><div><b>' + (h == null ? '-' : h) + '</b>HCP</div></div><div class="nm">' + esc(myName()) + '</div></div>' +
+      [['1vs1 Matches', 'Last 5', 'No 1vs1 matches yet. Challenge a buddy to see it here.'], ['Team Rounds', 'Last 5', 'No team rounds yet. Play a round to see your best here.'],
+        ['Team Matches', 'Last 5', 'No team matches yet. Play a match to see your best here.'], ['Solo Rounds', 'Last 5', 'No solo rounds yet. Play a Solo Round to see it here.']].map(function (x) {
+        return '<section class="pa-sec"><h2>' + x[0] + ' <span>| ' + x[1] + '</span></h2><p>' + x[2] + '</p></section>'; }).join(''), 'home');
+  }
+  function menuHtml() {
+    function off(t) { return '<button class="pa-item" data-off>' + t + '<i aria-hidden="true">›</i></button>'; }
+    return '<div class="pa-menu" id="menuBg"><div class="pa-panel" role="dialog" aria-label="Menu"><div class="pa-user">' + U.av(myName(), 76) + '<b>' + esc(myName()) + '</b><span class="small">Free account</span></div>' +
+      '<div class="pa-lang">Language<div class="pa-seg"><button class="on" id="menuEn">EN</button><button data-off="nl">NL</button></div></div>' +
+      ['Public Profile', 'Personal Information', 'Account Settings', 'Privacy &amp; Legal statements', 'Find Buddies', 'Messages', 'Join game'].map(off).join('') +
+      '<a class="pa-item new" href="#t" id="menuT">Tournaments <span class="pill gold">NEW</span><i aria-hidden="true">›</i></a>' + off('Support &amp; FAQ') +
+      '<button class="pa-out" id="so">Sign out</button></div></div>';
   }
 
   function logoOr(g, size) { return g && g.logo ? '<img src="' + esc(g.logo) + '" alt="" style="width:' + size + 'px;height:' + size + 'px;border-radius:12px;object-fit:cover;flex-shrink:0">' : U.av(g ? g.name : '?', size); }
@@ -150,13 +179,13 @@
   /* P1 tournaments list + join, P2 pending */
   function vList() {
     var appr = S.groups.filter(function (g) { return g.status === 'approved'; }), pend = S.groups.filter(function (g) { return g.status === 'pending'; });
-    return page(head('Tournaments', 'Your golf groups', null),
-      (S.linkNotMember ? '<div class="note">This link is for a group you have not joined yet. Ask the organizer for the 5-letter group code and send a request below.</div>' : '') +
-      appr.map(function (g) { return '<button class="p-card row" data-open="' + g.gid + '" style="border:none;text-align:left;cursor:pointer;width:100%">' + logoOr(g, 42) + '<div style="flex:1"><b>' + esc(g.name) + '</b><div class="small muted">Member</div></div><span style="font-size:22px;color:var(--brand)">›</span></button>'; }).join('') +
-      pend.map(function (g) { return '<button class="p-card row" data-open="' + g.gid + '" style="border:none;text-align:left;cursor:pointer;width:100%">' + logoOr(g, 42) + '<div style="flex:1"><b>' + esc(g.name) + '</b><div class="small" style="color:#6b5500">Waiting for approval</div></div></button>'; }).join('') +
-      '<div class="p-card col"><h2>Join a group</h2><p class="muted small" style="margin:0">Enter the 5-letter code your organizer shared.</p>' +
+    return page(head('Tournaments', 'Your golf groups', 'home'),
+      (S.linkNotMember ? '<div class="note">This link is for a group you have not joined yet. Ask the organizer for the group code and send a request below.</div>' : '') +
+      appr.map(function (g) { return '<button class="p-card row" data-open="' + g.gid + '" style="flex-direction:row;flex-wrap:nowrap;text-align:left;cursor:pointer;width:100%">' + logoOr(g, 42) + '<div style="flex:1"><b>' + esc(g.name) + '</b><div class="small muted">Member</div></div><span style="font-size:22px;color:var(--brand)">›</span></button>'; }).join('') +
+      pend.map(function (g) { return '<button class="p-card row" data-open="' + g.gid + '" style="flex-direction:row;flex-wrap:nowrap;text-align:left;cursor:pointer;width:100%">' + logoOr(g, 42) + '<div style="flex:1"><b>' + esc(g.name) + '</b><div class="small" style="color:#6b5500">Waiting for approval</div></div></button>'; }).join('') +
+      '<div class="p-card col"><h2>Join a group</h2><p class="muted small" style="margin:0">Enter the code of 5 characters your organizer shared.</p>' +
       '<div class="field"><label for="jc">Group code</label><input id="jc" maxlength="5" autocomplete="off" autocapitalize="characters" style="font:700 26px Inter,sans-serif;letter-spacing:.35em;text-transform:uppercase;text-align:center"></div>' +
-      '<div class="row"><div class="field" style="flex:1"><label for="jn">Name</label><input id="jn" value="' + esc(S.user.displayName || '') + '"></div><div class="field"><label for="jh">HCP index</label><input id="jh" inputmode="decimal" style="width:90px"></div></div>' +
+      '<div class="row"><div class="field" style="flex:1"><label for="jn">Name</label><input id="jn" value="' + esc(S.user.named === false ? '' : S.user.displayName || '') + '" placeholder="e.g. Jan de Vries"></div><div class="field"><label for="jh">HCP index</label><input id="jh" inputmode="decimal" style="width:90px"></div></div>' +
       '<div class="field"><label for="jg">Gender (for the right tee)</label><select id="jg"><option value="M">Man</option><option value="F">Woman</option></select></div>' +
       '<button class="btn big" id="jgo">Send request</button></div>');
   }
@@ -224,7 +253,7 @@
   function doneCard(ev) {
     var lp = loop(); if (!lp) return '';
     var pr = M.prizeRanking(boardOf(S.scores)), mine = pr.filter(function (r) { return r.id === S.user.uid; })[0];
-    var top = pr.slice(0, 3), h = [64, 90, 48], order = [1, 0, 2];
+    var top = pr.slice(0, 3), h = [90, 64, 48], order = [1, 0, 2];
     return '<div class="p-card col"><span class="pill dark" style="align-self:flex-start">RESULTS</span><h2>' + esc(ev.name) + '</h2>' +
       '<div class="podium" style="margin-top:8px">' + order.map(function (i) { var r = top[i]; if (!r) return '<div></div>';
         return '<div>' + U.av(r.name, 40) + '<b class="small" style="margin:4px 0">' + esc(r.name) + '</b><span class="small muted">' + (ev.format === 'net' ? C.fmtToPar(r.totals.netToPar) : r.totals.points + ' pts') + '</span>' +
@@ -266,7 +295,8 @@
       var label = g == null ? (canEdit && k === cur ? '<span class="plus">+</span>' : canEdit ? '<span class="nx">+</span>' : '') : view === 'points' ? shown : g === 0 ? '–' : (g <= par - 1 ? '<span class="birdie">' + g + '</span>' : g);
       var dots = st ? '<span class="dots" aria-hidden="true">' + '•'.repeat(Math.abs(st)) + '</span>' : '';
       var by = ms[p.e._id] && S.scores.filter(function (x) { return x._id === p.e._id; })[0], who = by && by.by && by.by[String(k)];
-      var changed = who && f.scorerUid && who !== f.scorerUid ? '<span class="chg" title="changed by ' + esc(nameOf(who)) + '">✎</span>' : '';
+      var fix = by && by.fix && by.fix[String(k)], other = fix ? fix.name : who && f.scorerUid && who !== f.scorerUid ? nameOf(who) : null;
+      var changed = other ? '<span class="chg" title="changed by ' + esc(other) + '">✎</span>' : '';
       return '<td style="position:relative">' + (canEdit ? '<button class="cell' + (g == null ? ' empty' : '') + '" data-cell="' + p.e._id + ':' + k + '" aria-label="Hole ' + k + ', ' + esc(p.e.name) + (g != null ? ', ' + g : '') + '">' + label + '</button>' : '<span>' + label + '</span>') + dots + changed + '</td>';
     }
     function sumRow(label, from, to) {
@@ -298,17 +328,17 @@
           '<button class="btn link small" id="fakeIdle" style="align-self:flex-start;color:var(--goldink)">Test: pretend 30 minutes passed</button></div>';
     var fin = f.finishedAt ? '<div class="p-card col" style="background:var(--deep);color:#fff;border:none;text-align:center"><div style="font-size:34px">🏁</div><h2 style="color:#fff">Flight finished</h2>' +
       players.map(function (p) { return '<div>' + esc(p.e.name) + ': ' + (ev.format === 'net' ? 'net ' + C.fmtToPar(p.t.netToPar) : p.t.points + ' points') + (p.t.nine ? ' <span class="small">(9 holes)</span>' : '') + '</div>'; }).join('') +
-      '<div class="small" style="opacity:.85">The round closes by itself when the last flight is in. Until then the organizer can still correct a score.</div><a class="btn gold" href="#board">See leaderboard</a></div>' : '';
+      '<div class="small" style="opacity:.85">The round closes by itself when the last flight is in. Is a score wrong? Ask the organizer to correct it.</div><a class="btn gold" href="#board">See leaderboard</a></div>' : '';
     var pinList = (ev.ctpHoles || []).map(function (h) { var p = S.pins.filter(function (x) { return String(x._id) === String(h); })[0], e9 = p && entryById(p.entryId);
       return '<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span>Pin hole ' + h + (p ? ' · leader <b>' + esc(p.name) + '</b>' + (e9 && e9.nine && is18 ? ' <span class="small" style="color:var(--goldink)">9 holes</span>' : '') : ' · <span class="muted">asked when you enter its scores</span>') + '</span><b>' + (p ? p.metres + ' m' : '') + '</b></div>'; }).join('');
-    return page(head(esc(ev.courseName || 'Scorecard'), esc(ev.name) + ' · Flight ' + f.no + ' · ' + lp.holes + ' holes', 'group'),
+    return page(head(ev.courseName || 'Scorecard', esc(ev.name) + ' · Flight ' + f.no + ' · ' + lp.holes + ' holes', 'group'),
       banner + top + fin +
       '<div class="row" style="flex-wrap:nowrap"><div class="chips"><button class="chip' + (view === 'strokes' ? ' on' : '') + '" data-view="strokes">Strokes</button><button class="chip' + (view === 'points' ? ' on' : '') + '" data-view="points">Points</button></div>' +
       '<span class="small muted" style="margin-left:auto">' + (S.pending.length ? S.pending.length + ' to sync' : 'All synced') + '</span></div>' +
       players.filter(function (p) { return p.t.nine; }).map(function (p) { return '<div class="ok small"><b>' + esc(p.e.name) + ' plays the ' + p.t.nine + ' 9.</b> ' + (p.t.nine === 'back' ? 'Joins the flight at hole 10. ' : '') + 'Not ranked, but plays for closest to the pin and birdies.</div>'; }).join('') +
       '<div class="p-card" style="padding:8px 4px"><table class="sc"><thead>' + head1 + '</thead><tbody>' + rows + '</tbody><tfoot>' + foot + '</tfoot></table></div>' +
       (pinList ? '<div class="p-card col" style="gap:6px;font-size:14px">' + pinList + '</div>' : '') +
-      '<div class="small muted">• = handicap stroke on that hole. Gold hole = closest to the pin. ✎ = changed by another player.</div>' +
+      '<div class="small muted">• = handicap stroke on that hole. Gold hole = closest to the pin. ✎ = changed by another player or the organizer.</div>' +
       (isScorer && !f.finishedAt ? '<button class="btn big" id="finish">Finish round</button>' : ''));
   }
   function nameOf(uid) { var e = S.entries.filter(function (x) { return x.uid === uid; })[0]; return e ? e.name : 'another player'; }
@@ -413,7 +443,8 @@
 
   /* P8 season, P9 player profile */
   function loadSeason() {
-    if (!S.season) { S.season = { loading: true }; M.season(S.gid, S.course, S.events).then(function (r) { S.season = r; render(); }).catch(U.fail); }
+    var key = S.events.filter(function (e) { return e.status === 'done'; }).map(function (e) { return e._id + e.concludedAt + (e.correctedAt || ''); }).join(); // again after a round closes or a score is corrected
+    if (!S.season || S.seasonKey !== key) { S.seasonKey = key; S.season = { loading: true }; M.season(S.gid, S.course, S.events).then(function (r) { if (S.seasonKey === key) S.season = r; render(); }).catch(U.fail); }
     return S.season;
   }
   function seasonYear(done) { var y = done.map(function (e) { return (e.date || '').slice(0, 4); }).filter(Boolean).sort().pop(); return y || new Date().getFullYear(); }
@@ -457,16 +488,15 @@
       : bars(view);
     var avg = s.played ? C.round1(s.pts / s.played) : null, best = hist.filter(function (h) { return h.pos != null; }).sort(function (a, b) { return b.pts - a.pts; })[0];
     var note = view === 'pts' ? (avg != null ? 'Average ' + avg + ' points' + (best ? ' · best ' + best.pts + ' in ' + esc(best.name) : '') : '') : view === 'birdies' ? s.birdies + ' birdies in ' + hist.length + ' events' : view === 'pins' ? s.pins + ' closest to the pin wins in ' + hist.length + ' events' : '';
-    return '<div class="p-shell">' + U.testbar() + '<header class="p-head green" style="padding-bottom:18px"><div class="p-bar"><a class="p-icon" href="#season" aria-label="Back">‹</a><span class="small" style="opacity:.85">' + esc(S.group.name) + ' · player profile</span></div>' +
-      '<div class="row" style="flex-wrap:nowrap;margin-top:10px">' + U.av(s.name, 56) + '<div><h1 style="margin:0">' + esc(s.name) + '</h1><div class="sub">' + (hcp != null ? 'HCP ' + hcp : '') + '</div></div></div></header>' +
-      '<main class="p-main"><div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">' +
+    return page(head(s.name, esc(S.group.name) + ' · player profile' + (hcp != null ? ' · HCP ' + hcp : ''), 'season'),
+      '<div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">' +
       [['Played', s.played], ['Wins', s.wins], ['2nd places', s.seconds || 0], ['Birdies', (s.birdies || 0) + (s.eagles || 0) + (s.hios || 0)], ['Pin wins', s.pins], ['Season points', s.season || 0]].map(function (x) { return '<div class="stat"><span class="small muted">' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('') + '</div>' +
       '<section class="p-card col"><div class="row" style="justify-content:space-between"><h2 style="margin:0;font-size:16px">' + (id === S.user.uid ? 'My chart' : 'Chart') + '</h2><span class="small muted">Last ' + hist.length + ' event' + (hist.length === 1 ? '' : 's') + '</span></div>' +
       '<div class="chips">' + [['pts', 'Stableford points'], ['birdies', 'Birdies'], ['pins', 'Pin wins'], ['pos', 'Wins and 2nd places']].map(function (c) { return '<button class="chip' + (view === c[0] ? ' on' : '') + '" data-pview="' + c[0] + '">' + c[1] + '</button>'; }).join('') + '</div>' +
       chart + (note ? '<p class="small muted" style="margin:0">' + note + '</p>' : '') + '</section>' +
       '<section class="p-card" style="padding:6px 0"><h2 class="small muted" style="margin:0;padding:8px 16px;letter-spacing:.04em;font-weight:500">RECENT RESULTS</h2>' +
       (hist.length ? hist.slice().reverse().map(function (h) { return '<div class="row" style="justify-content:space-between;padding:11px 16px;border-top:1px solid var(--line)"><span>' + esc(h.name) + '</span><span>' + (h.pos != null ? '<b>' + U.ordinal(h.pos) + '</b> <span class="muted">· ' + h.pts + ' pts</span>' : '<span class="muted">9 holes · ' + h.pts + ' pts</span>') + '</span></div>'; }).join('')
-        : '<p class="muted" style="padding:0 16px">Nothing yet.</p>') + '</section></main></div>';
+        : '<p class="muted" style="padding:0 16px">Nothing yet.</p>') + '</section>');
   }
 
   /* ───────── events ───────── */
@@ -474,13 +504,18 @@
     var q = function (s) { return $(s); }, all = function (s) { return document.querySelectorAll(s); };
     if (q('#lgo')) q('#lgo').onclick = function () { D.auth.signInName(q('#ln').value.trim() || 'Player'); };
     if (q('#gGo')) q('#gGo').onclick = function () { D.auth.signInGoogle().catch(U.fail); };
-    if (q('#eGo')) q('#eGo').onclick = function () { D.auth.signInEmail(q('#em').value.trim(), q('#pw').value).catch(U.fail); };
-    if (q('#eNew')) q('#eNew').onclick = function () { D.auth.signUpEmail(q('#em').value.trim(), q('#pw').value, q('#em').value.split('@')[0]).catch(U.fail); };
-    if (q('#so')) q('#so').onclick = function () { D.auth.signOut(); };
+    if (q('#eGo')) q('#eGo').onclick = function () { D.auth.signInEmail(q('#em').value.trim(), q('#pw').value).catch(U.authFail); };
+    if (q('#eNew')) q('#eNew').onclick = function () { D.auth.signUpEmail(q('#em').value.trim(), q('#pw').value, q('#em').value.split('@')[0]).catch(U.authFail); };
+    if (q('#so')) q('#so').onclick = function () { S.menuOpen = false; S.groups = []; D.auth.signOut(); go('home'); };
+    if (q('#menuGo')) q('#menuGo').onclick = function () { S.menuOpen = true; render(); };
+    if (q('#menuBg')) q('#menuBg').onclick = function (e) { if (e.target.id === 'menuBg') { S.menuOpen = false; render(); } };
+    if (q('#menuT')) q('#menuT').onclick = function () { S.menuOpen = false; render(); };
+    if (q('#bell')) q('#bell').onclick = function () { if (S.gid && S.me && S.me.status === 'approved') go('feed'); else U.toast('No notifications yet'); };
+    all('[data-off]').forEach(function (b) { b.onclick = function () { U.toast(b.dataset.off === 'nl' ? 'Dutch follows after this test' : 'Not part of this test. Go to Menu › Tournaments'); }; });
     all('[data-open]').forEach(function (b) { b.onclick = function () { openGroup(b.dataset.open); go('group'); }; });
     if (q('#jgo')) q('#jgo').onclick = function () {
       var code = q('#jc').value.trim().toUpperCase(), h = parseFloat(q('#jh').value.replace(',', '.'));
-      if (code.length !== 5) return U.toast('The code has 5 letters', true); if (isNaN(h)) return U.toast('Fill in your handicap index', true);
+      if (code.length !== 5) return U.toast('The code has 5 characters', true); if (!q('#jn').value.trim()) return U.toast('Fill in your name', true); if (isNaN(h)) return U.toast('Fill in your handicap index', true);
       this.disabled = true;
       M.requestJoin(S.user, code, { name: q('#jn').value.trim(), hcp: h, gender: q('#jg').value })
         .then(function (gc) { return loadGroups().then(function () { openGroup(gc.groupId); go('group'); }); })
@@ -534,8 +569,8 @@
       ['jc', 'jn', 'jh', 'jg', 'pinM', 'pinWho', 'ln'].forEach(function (id) { var el = document.getElementById(id); if (el) keep[id] = el.value; });
       var focus = document.activeElement && document.activeElement.id;
       if (!S.user) app.innerHTML = vSignIn();
-      else if (S.route === 'menu') app.innerHTML = vMenu();
-      else if (S.route === 't' || (!S.gid && S.route !== 'menu')) app.innerHTML = vList();
+      else if (S.route === 'home') app.innerHTML = vHome();
+      else if (S.route === 't' || !S.gid) app.innerHTML = vList();
       else app.innerHTML = (S.route.indexOf('profile') === 0 ? vProfile : { group: vGroup, card: vCard, board: vBoard, feed: vFeed, season: vSeason }[S.route] || vGroup)();
       Object.keys(keep).forEach(function (id) { var el = document.getElementById(id); if (el) el.value = keep[id]; });
       if (focus && document.getElementById(focus)) document.getElementById(focus).focus();
@@ -543,7 +578,7 @@
     });
   }
 
-  S.route = location.hash.slice(1) || 't'; readLink();
+  S.route = location.hash.slice(1) || 'home'; readLink();
   D.auth.onChange(function (u) {
     S.user = u; clear(S.un); clear(S.unE); S.gid = null; S.me = null;
     if (!u) { render(); return; }

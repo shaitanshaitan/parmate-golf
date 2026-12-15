@@ -31,7 +31,7 @@
       if (!S.ev || S.ev._id !== cur._id) watchEvent(cur._id);
       S.ev = cur; loadEvCourse(); render();
     }));
-    if (S.route === 'create' || S.route === 'signin') go('home'); else render();
+    if ((S.route === 'create' && S.created) || S.route === 'signin') { S.created = false; go('home'); } else render();
   }
   function loadEvCourse() {
     var id = (S.ev && S.ev.courseId) || (S.group && S.group.courseId);
@@ -48,7 +48,7 @@
     cleanAll(); render();
   }
   var STATUS_LABEL = { draft: 'draft', poll: 'date poll', open: 'registration open', live: 'live', done: 'results', cancelled: 'cancelled' };
-  var EVENT_ROUTES = /^(event|players|flights|live|results)/;
+  var EVENT_ROUTES = /^(event|players|flights|live|results|scores)/;
   function eventBar() {
     var list = S.events.filter(function (e) { return e.status !== 'cancelled'; });
     if (S.route === 'event/new') return '';
@@ -84,7 +84,7 @@
 
   var NAV = [['home', 'Group home'], ['event', 'Event: dates and setup'], ['players', 'Players and handicaps'], ['flights', 'Flights'],
     ['live', 'Live round'], ['results', 'Results'], ['season', 'Season statistics'], ['settings', 'Group settings']];
-  function navOn(key) { return S.route === key || (key === 'event' && S.route.indexOf('event') === 0) || (key === 'home' && S.route === 'members'); }
+  function navOn(key) { return S.route === key || (key === 'event' && S.route.indexOf('event') === 0) || (key === 'home' && S.route === 'members') || (S.route === 'scores' && S.ev && key === (S.ev.status === 'done' ? 'results' : 'live')); }
 
   function shell(inner) {
     var g = S.group;
@@ -118,8 +118,8 @@
   function bindSignIn() {
     if ($('#lgo')) $('#lgo').onclick = function () { var n = $('#lname').value.trim(); if (!n) return U.toast('Type your name first', true); D.auth.signInName(n); };
     if ($('#gGo')) $('#gGo').onclick = function () { D.auth.signInGoogle().catch(U.fail); };
-    if ($('#eGo')) $('#eGo').onclick = function () { D.auth.signInEmail($('#em').value.trim(), $('#pw').value).catch(U.fail); };
-    if ($('#eNew')) $('#eNew').onclick = function () { D.auth.signUpEmail($('#em').value.trim(), $('#pw').value, $('#em').value.split('@')[0]).catch(U.fail); };
+    if ($('#eGo')) $('#eGo').onclick = function () { D.auth.signInEmail($('#em').value.trim(), $('#pw').value).catch(U.authFail); };
+    if ($('#eNew')) $('#eNew').onclick = function () { D.auth.signUpEmail($('#em').value.trim(), $('#pw').value, $('#em').value.split('@')[0]).catch(U.authFail); };
   }
   function courseOptions(sel) {
     return S.courseList.map(function (c) { return '<option value="' + esc(c.courseId) + '"' + (c.courseId === sel ? ' selected' : '') + '>' + esc(c.name) + (c.city ? ' · ' + esc(c.city) : '') + '</option>'; }).join('');
@@ -127,6 +127,7 @@
   function vCreate() {
     return U.testbar() + '<header class="m-top"><div class="m-brand"><b>Parmate</b><span class="m-badge">Manager</span></div><button class="btn sec" id="signOut" style="min-height:34px">Sign out</button></header>' +
       '<main style="max-width:900px;margin:0 auto;padding:28px 24px" class="col"><h1>Create your group</h1><p class="muted" style="margin:0">A group is the people you play with every month. You set it up once.</p>' +
+      '<div class="card col"><div class="field"><label for="cgMe">Your name (members see this)</label><input id="cgMe" autocomplete="name" placeholder="e.g. Jan de Vries" value="' + esc(S.user.named === false ? '' : S.user.displayName || '') + '"></div></div>' +
       '<div class="card col"><div class="field"><label for="cgName">Group name</label><input id="cgName" value="The Internationals"></div>' +
       '<div class="field"><label for="cgCourse">Home course</label><select id="cgCourse">' + courseOptions('golf-amsteldijk') + '</select><span class="small muted">From the Parmate course database</span></div>' +
       '<div class="field"><label for="cgAbout">About the group (shown to players)</label><textarea id="cgAbout" rows="2">Monthly individual tournament. Trophy for the winner.</textarea></div>' +
@@ -139,18 +140,20 @@
   function bindCreate() {
     var fmt = 'stableford';
     document.querySelectorAll('#cgFmt .chip').forEach(function (b) { b.onclick = function () { fmt = b.dataset.v; document.querySelectorAll('#cgFmt .chip').forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
-    $('#cgGo').onclick = function () {
-      this.disabled = true;
+    function withName(btn, go) {
+      var n = $('#cgMe').value.trim(); if (!n) { U.toast('Fill in your name first', true); $('#cgMe').focus(); return; }
+      btn.disabled = true; D.auth.setName(n).then(function () { S.user = Object.assign({}, S.user, { displayName: n, named: true }); go(); }).catch(U.fail);
+    }
+    $('#cgGo').onclick = function () { withName(this, function () {
       M.createGroup(S.user, { name: $('#cgName').value.trim() || 'My group', about: $('#cgAbout').value, defaultFormat: fmt, courseId: $('#cgCourse').value })
         .then(function (gid) {
           return M.addMember(gid, { id: S.user.uid, uid: S.user.uid, name: S.user.displayName || 'Organizer', hcp: 18, gender: 'M' }).then(function () { return gid; });
-        }).then(function (gid) { U.toast('Group created'); localStorage.setItem('pm_gid', gid); return loadGroups(); }).catch(U.fail);
-    };
-    $('#demoGo').onclick = function () {
-      this.disabled = true;
+        }).then(function (gid) { U.toast('Group created'); localStorage.setItem('pm_gid', gid); S.created = true; return loadGroups(); }).catch(U.fail);
+    }); };
+    $('#demoGo').onclick = function () { withName(this, function () {
       SEED.createDemo(S.user, { name: S.user.displayName, hcp: parseFloat($('#dmH').value) || 14.5, gender: $('#dmG').value })
-        .then(function (gid) { U.toast('Demo group loaded'); localStorage.setItem('pm_gid', gid); return loadGroups(); }).catch(U.fail);
-    };
+        .then(function (gid) { U.toast('Demo group loaded'); localStorage.setItem('pm_gid', gid); S.created = true; return loadGroups(); }).catch(U.fail);
+    }); };
   }
 
   /* ───────── A1 group home, A1b all members ───────── */
@@ -564,7 +567,7 @@
     }).join('') + none.map(function (m) {
       return '<tr><th scope="row" style="font-weight:500;color:var(--muted)">' + esc(m.name) + '</th><td><span class="pill grey" style="background:#fff;border:1px dashed var(--line2)">No answer</span></td><td class="muted">' + m.hcp + '</td>' + empty + '<td><button class="btn link" data-add="' + m._id + '">Add as in</button></td></tr>';
     }).join('');
-    var demoBtn = S.members.some(function (m) { return m.demo; }) && ev.status === 'open' ? '<button class="btn sec" id="demoAns">Test: demo members answer</button>' : '';
+    var demoBtn = S.members.some(function (m) { return m.demo; }) && ev.status === 'open' ? '<button class="btn gold" id="demoAns">Test: demo members answer</button>' : '';
     return shell('<div class="m-head"><div><h1>Players and handicaps</h1><p class="muted" style="margin:6px 0 0">' + esc(ev.name) + ' · ' + U.fmtDate(ev.date) + ' · ' + (loopX ? loopX.holes : 9) + ' holes' + (ev.closesAt ? ' · registration closes ' + esc(ev.closesAt) : '') + '</p></div>' +
       '<div class="row">' + demoBtn + '<button class="btn ' + (locked ? 'sec' : 'gold') + '" id="lock">' + (locked ? 'Unlock handicaps' : 'Lock handicaps') + '</button></div></div>' +
       '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><div class="stat"><span class="small muted">I\'m in</span><b style="color:var(--brand)">' + (ins.length - guests.length) + '</b></div>' +
@@ -748,9 +751,10 @@
   /** Holes entered by someone other than the flight's scorer: "hole 5 by Marc S." */
   function editedText(r) {
     var f = S.flights.filter(function (x) { return x._id === r.flightId; })[0], names = uidNames(), out = [];
-    if (!f || !f.scorerUid) return '';
-    Object.keys(r.by || {}).forEach(function (h) { var u = r.by[h]; if (u && u !== f.scorerUid && names[u]) out.push('hole ' + h + ' by ' + names[u]); });
-    return out.join(', ');
+    Object.keys(r.fix || {}).forEach(function (h) { var x = r.fix[h]; out.push('hole ' + h + (x.from == null ? '' : ', was ' + (x.from === 0 ? 'picked up' : x.from)) + ', by ' + x.name); });
+    if (!f || !f.scorerUid) return out.join('; ');
+    Object.keys(r.by || {}).forEach(function (h) { if (r.fix && r.fix[h]) return; var u = r.by[h]; if (u && u !== f.scorerUid && names[u]) out.push('hole ' + h + ' by ' + names[u]); });
+    return out.join('; ');
   }
   function boardHtml(b, fmt, showEdited) {
     var cols = '<th scope="col" style="width:8%">Pos</th><th scope="col" style="width:' + (showEdited ? 26 : 32) + '%">Player</th><th scope="col" style="width:9%">HCP</th><th scope="col" style="width:8%">Thru</th><th scope="col" style="width:11%">Points</th><th scope="col" style="width:11%">Net</th><th scope="col" style="width:10%">Strokes</th>' + (showEdited ? '<th scope="col" style="width:17%">Edited</th>' : '');
@@ -784,11 +788,11 @@
       return '<div class="stat"><div style="font-weight:600">' + esc(f.time) + ' · Flight ' + f.no + '</div><div class="small ' + (f.scorerName ? 'muted' : '') + '" style="margin:4px 0 8px;' + (f.scorerName ? '' : 'color:#6b5500') + '">' +
         (f.scorerName ? 'Scorer ' + esc(f.scorerName) : 'No scorer yet') + ' · thru ' + thru + '</div><div class="bar"><i style="width:' + Math.round(thru / lp.holes * 100) + '%"></i></div></div>';
     }).join('');
-    var anyDemo = S.flights.some(function (f) { return !f.uids || !f.uids.length; });
+    var anyDemo = S.flights.some(SEED.isDemoFlight);
     var rb = { ranked: C.rank(b.ranked, fmt), nines: C.rank(b.nines, fmt).map(function (r) { r.pos = null; return r; }), waiting: b.waiting };
     return shell('<div class="m-head"><div><span class="pill">LIVE</span><h1 style="margin-top:6px">' + esc(ev.name) + '</h1><p class="muted" style="margin:6px 0 0">' + formatName(ev.format) + ' · ' + lp.holes + ' holes · ' + (ev.reopenedAt ? 'reopened for corrections' : 'concludes on its own when every flight has entered its last hole') + '</p></div>' +
-      '<div class="row">' + (ev.reopenedAt ? '<button class="btn" id="closeAgain">Close round</button>' : '') + (anyDemo ? '<button class="btn gold" id="sim3">Test: play 3 holes for demo flights</button><button class="btn gold" id="simAll">Test: finish demo flights</button>' : '') + '<button class="btn gold" id="simReal" title="Fills only the empty holes. Scores already entered stay.">Test: finish all flights</button>' + '</div></div>' +
-      (ev.reopenedAt ? '<div class="note">The round is open for corrections. Players can change the scores of their own flight in the app. Click Close round when the scores are right; the results and the season then update.</div>' : '') +
+      '<div class="row">' + (ev.reopenedAt ? '<button class="btn" id="closeAgain">Close round</button>' : '') + '<a class="btn sec" href="#scores">Correct a score</a>' + (anyDemo ? '<button class="btn gold" id="sim3">Test: play 3 holes for demo flights</button><button class="btn gold" id="simAll">Test: finish demo flights</button>' : '') + '<button class="btn gold" id="simReal" title="Fills only the empty holes. Scores already entered stay.">Test: finish all flights</button>' + '</div></div>' +
+      (ev.reopenedAt ? '<div class="note">The round is open for corrections. Players can change the scores of their own flight in the app, and you can with Correct a score. Click Close round when the scores are right; the results and the season then update.</div>' : '') +
       '<div class="grid">' + fl + '</div><div class="row" style="align-items:flex-start;gap:20px"><section class="card" style="flex:999 1 460px;min-width:0;padding:16px 8px 8px">' +
       '<div class="chips" style="padding:0 10px 10px"><button class="chip' + (fmt === 'stableford' ? ' on' : '') + '" data-fmt="stableford">Stableford</button><button class="chip' + (fmt === 'net' ? ' on' : '') + '" data-fmt="net">Net</button></div>' +
       boardHtml(rb, fmt, false) + '</section><aside class="col" style="flex:1 1 260px">' + sideGames(b) +
@@ -799,7 +803,7 @@
     document.querySelectorAll('[data-fmt]').forEach(function (b) { b.onclick = function () { S.fmt = b.dataset.fmt; render(); }; });
     if ($('#closeAgain')) $('#closeAgain').onclick = function () { M.closeAgain(S.gid, S.ev._id).then(function () { U.toast('Round closed'); go('results'); }).catch(U.fail); };
     if ($('#sim3')) $('#sim3').onclick = function () { var lp = loop(), done = 0, demoIds = {};
-      S.flights.forEach(function (f) { if (!f.uids || !f.uids.length) f.entryIds.forEach(function (id) { demoIds[id] = true; }); });
+      S.flights.forEach(function (f) { if (SEED.isDemoFlight(f)) f.entryIds.forEach(function (id) { demoIds[id] = true; }); });
       S.scores.forEach(function (s) { if (demoIds[s._id]) done = Math.max(done, Object.keys(s.h || {}).length); }); SEED.playOtherFlights(S.gid, S.ev, lp, S.entries, S.flights, Math.min(lp.holes, done + 3)).catch(U.fail); };
     if ($('#simReal')) $('#simReal').onclick = function () {
       if (!confirm('Test only: fill every empty hole in every flight, including flights with real players? Scores already entered stay. The round then concludes and Results and Season fill up.')) return;
@@ -833,11 +837,11 @@
     var w = pr[0], second = pr[1], val = function (r) { return ev.format === 'net' ? 'net ' + C.fmtToPar(r.totals.netToPar) : r.totals.points + ' points'; };
     var tie = w && second && (ev.format === 'net' ? w.totals.netToPar === second.totals.netToPar : w.totals.points === second.totals.points);
     return shell('<div class="m-head"><div><h1>' + esc(ev.name) + ': results</h1><p class="muted" style="margin:6px 0 0">' + U.fmtDate(ev.date) + ' · ' + lp.holes + ' holes · concluded ' + (ev.concludedAt ? new Date(ev.concludedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '') + ' · players were notified</p></div>' +
-      '<div class="row"><button class="btn danger" id="reopen">Reopen round</button><button class="btn" id="share">Share results</button></div></div>' +
+      '<div class="row"><a class="btn sec" href="#scores">Correct a score</a><button class="btn danger" id="reopen">Reopen round</button><button class="btn" id="share">Share results</button></div></div>' +
       '<div class="grid"><div class="card" style="background:var(--deep);color:#fff;border:none"><div class="small" style="color:var(--gold);font-weight:700">WINNER · TROPHY</div><div style="font:700 22px Inter,sans-serif">' + (w ? esc(w.name) : '-') + '</div><div class="small">' + (w ? val(w) : '') + '</div></div>' +
       '<div class="card"><div class="small muted" style="font-weight:700">SECOND</div><div style="font:700 22px Inter,sans-serif">' + (second ? esc(second.name) : '-') + '</div><div class="small muted">' + (second ? val(second) + (tie ? ' · lower handicap wins the tie' : '') : '') + '</div></div></div>' +
       '<div class="row" style="align-items:flex-start;gap:20px"><section class="card" style="flex:999 1 520px;min-width:0;padding:16px 8px 8px">' + boardHtml(b, ev.format, true) +
-      '<p class="small muted" style="margin:8px 14px 6px">Score corrections by flight members are listed in Edited, so you can check them before closing the month.</p></section><aside class="col" style="flex:1 1 260px">' + sideGames(b) + '</aside></div>');
+      '<p class="small muted" style="margin:8px 14px 6px">Scores changed by you or by another player in the flight are listed in Edited.</p></section><aside class="col" style="flex:1 1 260px">' + sideGames(b) + '</aside></div>');
   }
   function bindResults() {
     if ($('#reopen')) $('#reopen').onclick = function () { if (confirm('Reopen the round? Players can change the scores of their own flight again, until you close the round.')) M.reopen(S.gid, S.ev._id, S.flights).then(function () { go('live'); }).catch(U.fail); };
@@ -848,6 +852,56 @@
     };
   }
 
+  /* ───────── A6b correct a score: the whole leaderboard as one scorecard ───────── */
+  function vScores() {
+    var ev = S.ev, lp = loop(); if (!ev || ['live', 'done'].indexOf(ev.status) < 0 || !lp) return shell('<h1>Correct a score</h1><div class="note">Scores appear here once the flights are published.</div>');
+    var b = board(ev), order = b.ranked.concat(b.nines, b.waiting), fid = S.fixFlight || '', back = ev.status === 'done' ? 'results' : 'live', is18 = lp.holes === 18;
+    if (fid && !S.flights.some(function (f) { return f._id === fid; })) fid = '';
+    var rows = order.filter(function (r) { return !fid || r.flightId === fid; });
+    function sum(a, from, to) { return a.slice(from - 1, to).reduce(function (x, y) { return x + y; }, 0); }
+    function part(r, from, to) { var t = 0, any = false; for (var h = from; h <= to; h++) { var x = r.totals.perHole[h - 1]; if (x) { any = true; t += x.gross; } } return any ? t : ''; }
+    function cells(fn, out, inn) { var o = ''; for (var h = 1; h <= lp.holes; h++) { o += fn(h); if (is18 && h === 9) o += out; } return o + (is18 ? inn : ''); }
+    var fno = {}; S.flights.forEach(function (f) { fno[f._id] = f.no; });
+    var body = rows.map(function (r) {
+      var sc = S.scores.filter(function (x) { return x._id === r.id; })[0], got = (sc && sc.h) || {};
+      return '<tr><td><b' + (r.pos && r.pos <= 3 ? ' style="color:var(--brand)"' : '') + '>' + (r.pos || '-') + '</b></td><th scope="row">' + esc(r.name) + '<span>Flight ' + (fno[r.flightId] || '-') + (r.guest ? ' · guest' : '') + (r.nine ? ' · ' + r.nine + ' 9' : '') + '</span></th>' +
+        cells(function (h) {
+          if (r.totals.holesPlayed.indexOf(h) < 0) return '<td class="off"></td>';
+          var v = got[String(h)], par = lp.parPerHole[h - 1], fx = r.fix[String(h)];
+          return '<td><button data-fix="' + esc(r.id) + ':' + h + '" class="' + (v == null ? 'empty' : v > 0 && v < par ? 'under' : '') + (fx ? ' fixed' : '') + '" aria-label="' + esc(r.name) + ', hole ' + h + ', ' + (v == null ? 'no score' : v === 0 ? 'picked up' : v) + (fx ? ', corrected' : '') + '">' + (v == null ? '+' : v === 0 ? '–' : v) + '</button></td>';
+        }, '<td class="s">' + part(r, 1, 9) + '</td>', '<td class="s">' + part(r, 10, 18) + '</td>') +
+        '<td class="s">' + (r.totals.gross || '') + '</td><td class="s p">' + (r.totals.thru ? (ev.format === 'net' ? C.fmtToPar(r.totals.netToPar) : r.totals.points) : '') + '</td></tr>';
+    }).join('');
+    return shell('<div class="m-head"><div><a href="#' + back + '">Back to ' + (back === 'live' ? 'live round' : 'results') + '</a><h1 style="margin-top:6px">Correct a score</h1><p class="muted" style="margin:6px 0 0">' + esc(ev.name) + ' · click a score to change it. The leaderboard' + (ev.status === 'done' ? ', results and season follow' : ' follows') + ' right away.</p></div></div>' +
+      '<div class="chips" role="group" aria-label="Show">' + [{ _id: '', no: 0 }].concat(S.flights).map(function (f) { return '<button class="chip' + (fid === f._id ? ' on' : '') + '" data-ff="' + f._id + '">' + (f.no ? 'Flight ' + f.no : 'All players') + '</button>'; }).join('') + '</div>' +
+      '<section class="card" style="padding:8px"><div class="scroll"><table class="fixt"><thead><tr><th scope="col">Pos</th><th scope="col" class="n">Player</th>' + cells(function (h) { return '<th scope="col">' + h + '</th>'; }, '<th scope="col" class="s">Out</th>', '<th scope="col" class="s">In</th>') + '<th scope="col" class="s">Total</th><th scope="col" class="s">' + (ev.format === 'net' ? 'Net' : 'Points') + '</th></tr>' +
+      '<tr class="par"><td></td><th scope="row">Par</th>' + cells(function (h) { return '<td>' + lp.parPerHole[h - 1] + '</td>'; }, '<td class="s">' + sum(lp.parPerHole, 1, 9) + '</td>', '<td class="s">' + sum(lp.parPerHole, 10, 18) + '</td>') + '<td class="s">' + lp.par + '</td><td></td></tr></thead><tbody>' + body + '</tbody></table></div></section>' +
+      '<p class="small muted" style="margin:0">Circle = under par. Gold = corrected by the organizer. – = picked up. During the round players see a ✎ next to a corrected score.</p>' + (S.fix ? fixSheet(lp) : ''));
+  }
+  function fixSheet(lp) {
+    var f = S.fix, e = S.entries.filter(function (x) { return x._id === f.id; })[0]; if (!e) return '';
+    var par = lp.parPerHole[f.hole - 1], keys = []; for (var i = 1; i <= 12; i++) keys.push(i);
+    return '<div class="sheet-bg center" id="fixBg"><div class="sheet col" role="dialog" aria-label="Correct a score"><div class="row" style="justify-content:space-between"><h2>' + esc(e.name) + '</h2><span class="muted">Hole ' + f.hole + ' · par ' + par + '</span></div>' +
+      '<div class="muted">Now: <b style="color:var(--ink)">' + (f.from == null ? 'no score' : f.from === 0 ? 'picked up' : f.from) + '</b>' + (f.v != null && f.v !== f.from ? ' · new: <b style="color:var(--brand)">' + (f.v === 0 ? 'picked up' : f.v) + '</b>' : ' · choose the right score') + '</div>' +
+      '<div class="keypad" style="grid-template-columns:repeat(6,minmax(0,1fr))">' + keys.map(function (n) { return '<button data-fv="' + n + '" class="' + (f.v === n ? 'on' : '') + '"' + (n === par ? ' style="border-color:var(--brand)"' : '') + '>' + n + '</button>'; }).join('') + '</div>' +
+      '<div class="row">' + (S.ev.format !== 'net' ? '<button class="btn sec" data-fv="0">Picked up</button>' : '') + '<button class="btn sec" id="fixNo" style="margin-left:auto">Cancel</button><button class="btn" id="fixYes"' + (f.v == null || f.v === f.from ? ' disabled' : '') + '>Save score</button></div></div></div>';
+  }
+  function bindScores() {
+    document.querySelectorAll('[data-ff]').forEach(function (b) { b.onclick = function () { S.fixFlight = b.dataset.ff; render(); }; });
+    document.querySelectorAll('[data-fix]').forEach(function (b) { b.onclick = function () {
+      var i = b.dataset.fix.lastIndexOf(':'), id = b.dataset.fix.slice(0, i), h = +b.dataset.fix.slice(i + 1), sc = S.scores.filter(function (x) { return x._id === id; })[0], v = sc && sc.h ? sc.h[String(h)] : null;
+      S.fix = { id: id, hole: h, from: v == null ? null : v, v: v == null ? null : v }; render();
+    }; });
+    document.querySelectorAll('[data-fv]').forEach(function (b) { b.onclick = function () { S.fix.v = +b.dataset.fv; render(); }; });
+    if ($('#fixNo')) $('#fixNo').onclick = function () { S.fix = null; render(); };
+    if ($('#fixBg')) $('#fixBg').onclick = function (e) { if (e.target.id === 'fixBg') { S.fix = null; render(); } };
+    if ($('#fixYes')) $('#fixYes').onclick = function () {
+      var f = S.fix, e = S.entries.filter(function (x) { return x._id === f.id; })[0]; this.disabled = true;
+      var me = { uid: S.user.uid, displayName: ((S.group && S.group.adminNames) || {})[S.user.uid] || S.user.displayName };
+      M.correctScore(S.gid, S.ev, e, f.hole, f.v, f.from, me).then(function () { S.fix = null; U.toast(e.name + ', hole ' + f.hole + ' is now ' + (f.v === 0 ? 'picked up' : f.v)); render(); }).catch(U.fail);
+    };
+  }
+
   /* ───────── A7 season, A8 settings ───────── */
   var seasonCache = null;
   var PARTS = [['place', 'Place', 'var(--brand)'], ['part', 'Taking part', '#8fbfa0'], ['holes', 'Birdies and eagles', 'var(--gold)'], ['pins', 'Closest to the pin', '#2563eb']];
@@ -855,7 +909,7 @@
   function vSeason() {
     if (!S.course) return shell('<p class="muted">Loading…</p>');
     var done = S.events.filter(function (e) { return e.status === 'done'; });
-    var key = done.map(function (e) { return e._id + e.concludedAt; }).join();
+    var key = done.map(function (e) { return e._id + e.concludedAt + (e.correctedAt || ''); }).join();
     if (!seasonCache || seasonCache.key !== key) {
       seasonCache = { key: key, r: null };
       M.season(S.gid, S.course, S.events).then(function (r) { seasonCache.r = r; render(); }).catch(U.fail);
@@ -930,7 +984,8 @@
       '<input id="gsCap" aria-label="Maximum Handicap Index" inputmode="decimal" value="' + esc(capOn ? g.capDefault : 36) + '" style="width:72px"' + (canEdit ? '' : ' disabled') + '></div>' +
       '<p class="small muted" style="margin:0">Players above the cap play off the cap on their own tee. Pre-filled in every new event; change it per event in the setup.</p></section>' +
       '<section class="card col"><h2>Group code</h2><div style="font:700 28px Inter,sans-serif;letter-spacing:.2em">' + esc(g.code) + '</div><p class="muted small" style="margin:0">Players enter it in the Parmate app under Menu › Tournaments.</p><a href="#home">Group code and join requests</a></section>' +
-      '<section class="card col"><h2>Privacy</h2><p class="muted" style="margin:0">Handicaps, scores and the leaderboard are visible to this group\'s approved members only. This prototype runs on a separate test project with test data.</p></section></div>');
+      '<section class="card col"><h2>Privacy</h2><p class="muted" style="margin:0">Handicaps, scores and the leaderboard are visible to this group\'s approved members only. This prototype runs on a separate test project with test data.</p></section></div>' +
+      '<section class="note row" style="justify-content:space-between"><span><b>Test: start again</b><br>Make a fresh demo group. This group stays; switch between groups at the top.</span><a class="btn gold" href="#create">New demo group</a></section>');
   }
   /** Shrink an image to a 256 px square (centre crop) as a data URL, small enough to keep with the group. */
   function squareLogo(file) {
@@ -963,7 +1018,7 @@
 
   /* ───────── render ───────── */
   var VIEWS = { home: [vHome, bindHome], members: [vMembers, bindMembers], event: [vEvent, bindEvent], 'event/setup': [vEvent, bindEvent], 'event/dates': [vEvent, bindEvent], 'event/open': [vEvent, bindEvent], 'event/new': [vEvent, bindEvent],
-    players: [vPlayers, bindPlayers], flights: [vFlights, bindFlights], live: [vLive, bindLive], results: [vResults, bindResults], season: [vSeason, bindSeason], settings: [vSettings, bindSettings] };
+    players: [vPlayers, bindPlayers], flights: [vFlights, bindFlights], live: [vLive, bindLive], scores: [vScores, bindScores], results: [vResults, bindResults], season: [vSeason, bindSeason], settings: [vSettings, bindSettings] };
   /* Fields someone is typing in keep their text across live re-renders until saved. */
   var dirty = {};
   document.addEventListener('input', function (e) { var t = e.target; if (t && t.id && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'checkbox' && t.type !== 'file') dirty[t.id] = t.value; }, true);
@@ -975,12 +1030,13 @@
     if (pendingRender) return; pendingRender = true;
     requestAnimationFrame(function () {
       pendingRender = false;
-      if (S.route !== lastRoute) { cleanAll(); lastRoute = S.route; }
+      if (S.route !== lastRoute) { cleanAll(); lastRoute = S.route; S.fix = null; }
       var app = $('#app'), act = document.activeElement, focus = act && act.id, selS = act && act.selectionStart, selE = act && act.selectionEnd;
-      if (!S.user) { app.innerHTML = vSignIn(); bindSignIn(); return; }
-      if (S.route === 'create' || !S.gid) { app.innerHTML = vCreate(); bindCreate(); bindCommon(); return; }
+      if (!S.user) { if (!$('#lgo, #eGo')) { app.innerHTML = vSignIn(); bindSignIn(); } return; } // drawn once, so typed text is never lost
+      function keepTyped() { Object.keys(dirty).forEach(function (id) { var el = document.getElementById(id); if (el && el.value !== dirty[id]) el.value = dirty[id]; }); }
+      if (S.route === 'create' || !S.gid) { app.innerHTML = vCreate(); bindCreate(); bindCommon(); keepTyped(); if (focus && $('#' + focus)) $('#' + focus).focus(); return; }
       var v = VIEWS[S.route] || VIEWS.home; app.innerHTML = v[0](); v[1](); bindCommon();
-      Object.keys(dirty).forEach(function (id) { var el = document.getElementById(id); if (el && el.value !== dirty[id]) el.value = dirty[id]; });
+      keepTyped();
       if (focus) { var el = document.getElementById(focus); if (el && el !== document.activeElement) { el.focus(); try { if (selS != null) el.setSelectionRange(selS, selE); } catch (e) {} } }
     });
   }

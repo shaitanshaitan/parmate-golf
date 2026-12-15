@@ -188,3 +188,15 @@ select{min-height:44px}
 .stat span.small{display:block;margin-top:2px}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .tile{background:var(--wash);border-radius:12px;padding:10px 12px}.tile span{display:block;font-size:12px;color:var(--muted)}.tile b{font:700 22px Inter,sans-serif;color:var(--ink2)}
+/* correct a score: the leaderboard as one scorecard */
+.fixt{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
+.fixt th,.fixt td{text-align:center;border-bottom:1px solid var(--line);padding:0 1px;height:46px;min-width:34px}
+.fixt thead th{color:var(--muted);font-weight:500;font-size:13px;height:36px}.fixt .par th,.fixt .par td{height:30px;font-size:13px;color:var(--muted);background:var(--wash)}
+.fixt th[scope=row],.fixt th.n{position:sticky;left:0;background:#fff;text-align:left;font-weight:500;min-width:118px;padding:0 8px;z-index:1}.fixt .par th[scope=row]{background:var(--wash)}
+.fixt th[scope=row] span{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+.fixt .s{font-weight:700;background:var(--wash);min-width:42px}.fixt td.p{color:var(--brand)}.fixt td.off{background:var(--bg)}
+.fixt button{width:100%;min-width:32px;height:38px;border:1px solid transparent;border-radius:8px;background:none;cursor:pointer;color:var(--ink);padding:0}
+.fixt button:hover,.fixt button:focus-visible{border-color:var(--brand);background:var(--wash)}.fixt button.empty{color:#7d8b83}
+.fixt button.under{color:var(--brand);font-weight:700;box-shadow:inset 0 0 0 2px var(--brand);border-radius:50%;width:32px;height:32px}
+.fixt button.fixed{background:#fbf3d1;font-weight:700}
+.sheet-bg.center{align-items:center;padding:16px}.sheet-bg.center .sheet{border-radius:20px}

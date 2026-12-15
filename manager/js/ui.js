@@ -17,9 +17,15 @@
       setTimeout(function () { t.remove(); }, 2800);
     },
     fail: function (e) { console.error(e); U.toast((e && e.message) || 'Something went wrong', true); },
+    /** Sign-in errors in plain words. */
+    authFail: function (e) {
+      var c = (e && e.code) || '';
+      U.toast(/invalid|wrong-password|user-not-found/.test(c) ? 'Email or password is not right. Check both and try again.' : /email-already/.test(c) ? 'This email already has an account. Click Sign in.'
+        : /weak-password/.test(c) ? 'Use a password of at least 6 characters.' : /network/.test(c) ? 'No connection. Try again in a moment.' : /too-many/.test(c) ? 'Too many tries. Wait a few minutes.' : (e && e.message) || 'Sign in did not work', true);
+    },
     ordinal: function (n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); },
     testbar: function () {
-      return '<div class="testbar">Prototype · test data only (' + (window.PMDB.mode === 'local' ? 'this browser' : 'test project parmate-manager-test') + ')</div>';
+      return '<div class="testbar">Prototype · test data only' + (window.PMDB.mode === 'local' ? ' · demo mode, this browser' : '') + '</div>';
     }
   };
   window.PMUI = U;

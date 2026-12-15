@@ -99,6 +99,7 @@
           me = { uid: 'local-' + slug(name), displayName: name, email: email || (slug(name) + '@demo.local') };
           sessionStorage.setItem('pm_local_user', JSON.stringify(me)); authL.forEach(function (cb) { cb(me); }); return Promise.resolve(me);
         },
+        setName: function (n) { if (me) { me = Object.assign({}, me, { displayName: n }); sessionStorage.setItem('pm_local_user', JSON.stringify(me)); } return Promise.resolve(); },
         signOut: function () { me = null; sessionStorage.removeItem('pm_local_user'); authL.forEach(function (cb) { cb(null); }); return Promise.resolve(); }
       },
       reset: function () { Object.keys(store).forEach(function (p) { store[p] = undefined; }); persist(Object.keys(store)); store = {}; fire(); }
@@ -110,6 +111,8 @@
     var app = firebase.apps.length ? firebase.app() : firebase.initializeApp(window.PM_CONFIG.firebase);
     if (app.options.projectId !== window.PM_CONFIG.expectedProjectId) throw new Error('Wrong Firebase project');
     var db = firebase.firestore(), auth = firebase.auth();
+    /** named: false when the account has no name yet (for example made in the Firebase console); the pages then ask for it. */
+    function who(u) { return u ? { uid: u.uid, displayName: u.displayName || (u.email || '').split('@')[0], email: u.email, named: !!u.displayName } : null; }
     function wrap(snap) { return snap.exists ? Object.assign({ _id: snap.id }, snap.data()) : null; }
     function q(c, w) { var r = db.collection(c); return w ? r.where(w[0], w[1], w[2]) : r; }
     function toFs(data) { // {__delete:true} → FieldValue.delete()
@@ -133,11 +136,12 @@
       watchDoc: function (p, cb) { return db.doc(p).onSnapshot(function (s) { cb(wrap(s)); }, function (e) { console.warn('watch', p, e); }); },
       watchCol: function (c, cb, w) { return q(c, w).onSnapshot(function (s) { cb(s.docs.map(wrap)); }, function (e) { console.warn('watch', c, e); }); },
       auth: {
-        current: function () { var u = auth.currentUser; return u ? { uid: u.uid, displayName: u.displayName || (u.email || '').split('@')[0], email: u.email } : null; },
-        onChange: function (cb) { auth.onAuthStateChanged(function (u) { cb(u ? { uid: u.uid, displayName: u.displayName || (u.email || '').split('@')[0], email: u.email } : null); }); },
+        current: function () { return who(auth.currentUser); },
+        onChange: function (cb) { auth.onAuthStateChanged(function (u) { cb(who(u)); }); },
         signInGoogle: function () { return auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); },
         signInEmail: function (e, p) { return auth.signInWithEmailAndPassword(e, p); },
         signUpEmail: function (e, p, name) { return auth.createUserWithEmailAndPassword(e, p).then(function (c) { return name ? c.user.updateProfile({ displayName: name }) : null; }); },
+        setName: function (n) { return auth.currentUser ? auth.currentUser.updateProfile({ displayName: n }) : Promise.resolve(); },
         signOut: function () { return auth.signOut(); }
       }
     };
