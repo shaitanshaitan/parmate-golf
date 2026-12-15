@@ -518,8 +518,8 @@
       if (code.length !== 5) return U.toast('The code has 5 characters', true); if (!q('#jn').value.trim()) return U.toast('Fill in your name', true); if (isNaN(h)) return U.toast('Fill in your handicap index', true);
       this.disabled = true;
       M.requestJoin(S.user, code, { name: q('#jn').value.trim(), hcp: h, gender: q('#jg').value })
-        .then(function (gc) { return loadGroups().then(function () { openGroup(gc.groupId); go('group'); }); })
-        .catch(function (e) { q('#jgo').disabled = false; U.toast(/not found|permission/i.test(e.message) ? 'Code not found. Check the letters with your organizer.' : e.message, true); });
+        .then(function (gc) { if (gc.already) U.toast(gc.already === 'approved' ? 'You are already a member with this account' : 'You already asked to join. The organizer still has to approve you'); return loadGroups().then(function () { openGroup(gc.groupId); go('group'); }); })
+        .catch(function (e) { q('#jgo').disabled = false; console.warn('join', e); U.toast(/not found/i.test(e.message) ? (D.mode === 'local' ? 'Code not found. This phone or browser is in demo mode: open the page without ?local=1' : 'Code not found. Check the code on Group home. Is the manager signed in with an email address, not in demo mode?') : /permission/i.test(e.message) ? 'The code is right, but the test database refused the request. Are the newest Firebase rules published?' : e.message, true); });
     };
     all('[data-date]').forEach(function (b) { b.onclick = function () {
       var mine = ((S.myAvail && S.myAvail.dates) || []).slice(), d = b.dataset.date, i = mine.indexOf(d); if (i >= 0) mine.splice(i, 1); else mine.push(d);

@@ -118,11 +118,16 @@
       code = String(code || '').toUpperCase();
       return M.lookupCode(code).then(function (gc) {
         if (!gc) throw new Error('Code not found');
-        return D.set(G(gc.groupId) + '/members/' + user.uid, { name: profile.name || user.displayName, hcp: +profile.hcp,
+        var mine = G(gc.groupId) + '/members/' + user.uid;
+        return D.get(mine).then(function (m) {
+        // Already a member, or already asked: just open the group (a second request would be refused).
+        if (m && (m.status === 'approved' || m.status === 'pending')) return D.set('users/' + user.uid, { groups: JSON.parse('{"' + gc.groupId + '":true}') }, { merge: true }).then(function () { return Object.assign({ already: m.status }, gc); });
+        return D.set(mine, { name: profile.name || user.displayName, hcp: +profile.hcp,
           gender: profile.gender || 'M', status: 'pending', uid: user.uid, demo: false, code: code, requestedAt: D.now() })
           .then(function () { return D.auth.setName(profile.name || user.displayName); })
           .then(function () { var u = {}; u[gc.groupId] = true; return D.set('users/' + user.uid, { groups: u, name: profile.name || user.displayName }, { merge: true }); })
           .then(function () { return gc; });
+        });
       });
     },
     /** Remove a member: no access to events any more; past results stay in the season. */
@@ -150,7 +155,7 @@
     /** Link members open from WhatsApp: the Parmate player page on this event. */
     eventLink: function (gid, eid) {
       var base = new URL('play/', window.PM_BASE || location.href).href;
-      return base + (location.search || '') + '#ev/' + gid + '/' + eid;
+      return base + (D.mode === 'local' ? '?local=1' : '') + '#ev/' + gid + '/' + eid;
     },
     /** Templates keep course, holes, format, start, side games and the cap; never dates. */
     saveTemplate: function (gid, name, ev) {

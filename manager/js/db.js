@@ -8,9 +8,15 @@
 (function () {
   'use strict';
   var params = new URLSearchParams(location.search);
-  if (params.get('local') === '1') localStorage.setItem('pm_mode', 'local');
-  if (params.get('local') === '0') localStorage.removeItem('pm_mode');
-  var MODE = localStorage.getItem('pm_mode') === 'local' ? 'local' : 'firebase';
+  // Demo mode holds for this tab only. It used to be remembered for good, so a laptop that once opened ?local=1
+  // stayed in demo mode and its group code did not exist for a phone on the test database.
+  var MODE = 'firebase';
+  try {
+    localStorage.removeItem('pm_mode');
+    if (params.get('local') === '1') sessionStorage.setItem('pm_mode', 'local');
+    if (params.get('local') === '0') sessionStorage.removeItem('pm_mode');
+    if (sessionStorage.getItem('pm_mode') === 'local') MODE = 'local';
+  } catch (e) { if (params.get('local') === '1') MODE = 'local'; }
 
   function slug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
   function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }

@@ -86,6 +86,9 @@ function png() {
   ok(true, 'non-member gets a join hint instead of the event');
   await P2.fill('#jc', code.toLowerCase()); await P2.fill('#jh', '22,3'); await P2.selectOption('#jg', 'F'); await P2.click('#jgo');
   await P2.waitForFunction(() => document.body.innerText.includes('Request sent'));
+  await P2.goto(BASE + 'play/?local=1#t'); await P2.waitForSelector('#jc'); await P2.fill('#jc', code); await P2.fill('#jh', '22,3'); await P2.click('#jgo');
+  await P2.waitForFunction(() => document.body.innerText.includes('already asked to join')); ok(true, 'asking twice opens the request instead of an error');
+  const fresh = await ctx.newPage(); await fresh.goto(BASE + 'guide/'); ok(await fresh.evaluate(() => localStorage.getItem('pm_mode')) === null, 'demo mode is not remembered outside its own tab'); await fresh.close();
   await A.click('a[href="#home"]'); await A.waitForSelector('[data-approve]'); await A.click('[data-approve]');
   await P2.waitForSelector('[data-date]', { timeout: 8000 });
   await P2.click('[data-date]');
