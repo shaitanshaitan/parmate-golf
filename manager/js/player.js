@@ -129,8 +129,12 @@
     return true;
   }
   window.addEventListener('hashchange', function () {
+    var from = S.route; if (from === 'board') S.boardY = window.scrollY;
     S.route = location.hash.slice(1) || 'home'; S.sheet = null; S.menuOpen = false; readLink();
     if (S.route.indexOf('ev/') === 0 && S.user && S.groups) followLink(); else render();
+    // a scorecard opens at the top; back on the leaderboard you are where you were
+    var y = S.route.indexOf('round/') === 0 && from.indexOf('round/') !== 0 ? 0 : S.route === 'board' && from.indexOf('round/') === 0 ? S.boardY || 0 : null;
+    if (y != null) requestAnimationFrame(function () { requestAnimationFrame(function () { window.scrollTo(0, y); }); });
   });
 
   /* ───────── shell pieces ───────── */
@@ -156,7 +160,7 @@
   function head(title, sub, back, tabs) {
     return '<div class="pa-top">' + U.testbar() + appHead() + '<div class="pa-title"><h1>' + esc(title) + '</h1><a class="pa-back" href="#' + (back || 'home') + '">BACK</a></div></div>' +
       (tabs ? '<nav class="pa-tabs" aria-label="Group">' + [['group', 'Events'], ['board', 'Leaderboard'], ['season', 'Season']].map(function (t) {
-        return '<a href="#' + t[0] + '" class="' + (S.route === t[0] || (t[0] === 'group' && S.route === 'card') ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</nav>' : '') +
+        return '<a href="#' + t[0] + '" class="' + (S.route === t[0] || (t[0] === 'group' && S.route === 'card') || (t[0] === 'board' && S.route.indexOf('round/') === 0) ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</nav>' : '') +
       (sub ? '<div class="pa-sub">' + sub + '</div>' : '');
   }
   function page(h, body, cls) { return '<div class="p-shell">' + h + '<main class="p-main' + (cls ? ' ' + cls : '') + '">' + body + '</main>' + dock() + '</div>' + (S.sheet ? sheetHtml() : '') + (S.menuOpen ? menuHtml() : ''); }
@@ -282,7 +286,7 @@
         return '<div>' + U.av(r.name, 40) + '<b class="small" style="margin:4px 0">' + esc(r.name) + '</b><span class="small muted">' + (ev.format === 'net' ? 'net ' + C.fmtToPar(r.totals.netToPar) : r.totals.points + ' pts') + '</span><span class="small muted">' + strokesText(r.totals) + '</span>' +
           '<span class="blk" style="height:' + h[i] + 'px;background:' + (i === 0 ? 'var(--gold)' : 'var(--wash2)') + ';display:flex;align-items:center;justify-content:center;font-weight:700">' + (i + 1) + '</span></div>'; }).join('') + '</div>' +
       (mine ? '<div class="ok">You finished ' + U.ordinal(mine.prizePos) + ' with ' + (ev.format === 'net' ? 'net ' + C.fmtToPar(mine.totals.netToPar) : mine.totals.points + ' points') + ', ' + strokesText(mine.totals) + '.</div>' : '') +
-      '<a class="btn sec" href="#board">Full results</a></div>';
+      (entryById(S.user.uid) && entryById(S.user.uid).answer === 'in' ? '<a class="btn big" href="#round/' + encodeURIComponent(S.user.uid) + '">My scorecard</a>' : '') + '<a class="btn sec" href="#board">Full results</a></div>';
   }
 
   /* P5 scorecard (P5g 18 holes with a 9-hole player), keypad, P5b pin entry, P5c take over, P5e/P5f finish, P5d flight done */
@@ -365,6 +369,18 @@
       '<div class="small muted">• = handicap stroke on that hole. Gold hole = closest to the pin. ✎ = changed by another player or the organizer.' + (players.some(function (p) { return p.t.pickups; }) ? ' P = picked up: 0 points, counted as a net double bogey in the strokes.' : '') + '</div>' +
       (isScorer && !f.finishedAt ? '<button class="btn big" id="finish">Finish round</button>' : ''));
   }
+  /** Scorecards after the round: opened from the final leaderboard or the results, only when the round is concluded. */
+  function vRound() {
+    var ev = S.ev, lp = loop(), id = decodeURIComponent(S.route.slice(6));
+    if (!ev || ev.status !== 'done') return page(head('Scorecard', '', 'board', true), '<div class="p-card muted">Scorecards open when the round is concluded and the leaderboard is final.</div>');
+    if (!lp || !S.entries.length) return page(head('Scorecard', '', 'board', true), '<div class="p-card muted">Loading…</div>');
+    var o = U.roundOf(ev, lp, boardOf(S.scores), S.flights, id);
+    if (!o) return page(head('Scorecard', '', 'board', true), '<div class="p-card muted">This player has no scorecard in this round.</div>');
+    var c = U.roundCard(o);
+    return page(head('Scorecard', esc(ev.name) + ' · final', 'board', true), '<div class="p-card col">' + c.player + '</div>' +
+      (o.flight ? '<div class="row" style="justify-content:space-between;margin:2px 2px 0"><h2 style="font-size:16px">Flight ' + o.flight.no + '</h2>' + (o.rows.length > 1 ? '<span class="small muted">Click a name to switch</span>' : '') + '</div>' : '') +
+      '<div class="p-card" style="padding:8px 4px">' + c.table + '</div>' + c.legend);
+  }
   function nameOf(uid) { var e = S.entries.filter(function (x) { return x.uid === uid; })[0]; return e ? e.name : 'another player'; }
   function sheetHtml() {
     var sh = S.sheet, lp = loop(), ev = S.ev; if (!lp || !ev) return '';
@@ -435,8 +451,9 @@
     var me = S.user.uid;
     function line(r, pos) {
       var val = fmt === 'stableford' ? r.totals.points + '<span class="small muted"> pts</span>' : fmt === 'net' ? C.fmtToPar(r.totals.netToPar) : C.fmtToPar(r.totals.gross - r.totals.parThru);
-      return '<div class="lb-row' + (r.id === me ? ' me' : '') + '"><b style="width:26px;color:' + (pos && pos <= 3 ? 'var(--brand)' : 'var(--ink)') + '">' + (pos || '-') + '</b>' + U.av(r.name, 32) +
-        '<div style="flex:1;min-width:0"><div style="font-weight:500">' + esc(r.name) + (r.guest ? ' <span class="small muted">guest</span>' : '') + '</div><div class="small muted">HCP ' + r.hcp + (r.totals.capped != null ? ' (plays off ' + r.totals.index + ')' : '') + (r.nine ? ' · ' + r.nine + ' 9' : '') + ' · ' + (r.totals.complete ? 'finished' : 'thru ' + r.totals.thru) + '</div></div><div class="lb-val"><b>' + val + '</b><span>' + r.totals.gross + ' strokes</span>' + (r.totals.pickups ? '<span class="muted">' + r.totals.pickups + ' picked up</span>' : '') + '</div></div>';
+      var open = ev.status === 'done';
+      return '<' + (open ? 'a href="#round/' + encodeURIComponent(r.id) + '"' : 'div') + ' class="lb-row' + (r.id === me ? ' me' : '') + '"><b style="width:26px;color:' + (pos && pos <= 3 ? 'var(--brand)' : 'var(--ink)') + '">' + (pos || '-') + '</b>' + U.av(r.name, 32) +
+        '<div style="flex:1;min-width:0"><div style="font-weight:500">' + esc(r.name) + (r.guest ? ' <span class="small muted">guest</span>' : '') + '</div><div class="small muted">HCP ' + r.hcp + (r.totals.capped != null ? ' (plays off ' + r.totals.index + ')' : '') + (r.nine ? ' · ' + r.nine + ' 9' : '') + ' · ' + (r.totals.complete ? 'finished' : 'thru ' + r.totals.thru) + '</div></div><div class="lb-val"><b>' + val + '</b><span>' + r.totals.gross + ' strokes</span>' + (r.totals.pickups ? '<span class="muted">' + r.totals.pickups + ' picked up</span>' : '') + '</div>' + (open ? '<i class="go" aria-hidden="true">›</i></a>' : '</div>');
     }
     var list = ranked.map(function (r) { return line(r, r.pos); }).join('') + b.waiting.filter(function (r) { return !r.nine; }).map(function (r) { return '<div class="lb-row"><b style="width:26px" class="muted">-</b>' + U.av(r.name, 32) + '<div style="flex:1"><div style="font-weight:500">' + esc(r.name) + '</div><div class="small muted">not started</div></div></div>'; }).join('');
     var nineList = nines.map(function (r) { return line(r, null); }).join('');
@@ -444,6 +461,7 @@
     var birdies = b.all.filter(function (r) { return !r.guest && r.totals.birdies.length; }).map(function (r) { return '<div class="row" style="justify-content:space-between"><span>🐦 ' + esc(r.name) + '</span><b>hole ' + r.totals.birdies.join(', ') + '</b></div>'; }).join('');
     return page(head(S.group ? S.group.name : '', esc(ev.name) + (ev.status === 'done' ? ' · final' : ' · live'), 't', true),
       '<div class="chips">' + [['stableford', 'Stableford'], ['net', 'Net'], ['gross', 'Gross']].map(function (x) { return '<button class="chip' + (fmt === x[0] ? ' on' : '') + '" data-bf="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      (ev.status === 'done' ? '<div class="small muted">Click a player to see the scorecard per hole.</div>' : '') +
       '<div class="p-card" style="padding:4px 0">' + list + '</div>' +
       (nineList ? '<h2 style="margin:4px 2px 0;font-size:16px">9 holes (not ranked)</h2><div class="p-card" style="padding:4px 0">' + nineList + '</div>' : '') +
       (pins ? '<div class="p-card col"><h3>Closest to the pin</h3>' + pins + '</div>' : '') +
@@ -615,7 +633,7 @@
       if (!S.user) html = vSignIn();
       else if (S.route === 'home') html = vHome();
       else if (S.route === 't' || !S.gid) html = vList();
-      else html = (S.route.indexOf('profile') === 0 ? vProfile : { group: vGroup, card: vCard, board: vBoard, feed: vFeed, season: vSeason }[S.route] || vGroup)();
+      else html = (S.route.indexOf('profile') === 0 ? vProfile : S.route.indexOf('round/') === 0 ? vRound : { group: vGroup, card: vCard, board: vBoard, feed: vFeed, season: vSeason }[S.route] || vGroup)();
       drawn.route = S.route; drawn.user = S.user; drawn.sheet = S.sheet; drawn.menu = S.menuOpen;
       if (html === drawn.html) return; // nothing changed on this page
       drawn.html = html; app.innerHTML = html;

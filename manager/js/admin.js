@@ -48,7 +48,7 @@
     cleanAll(); render();
   }
   var STATUS_LABEL = { draft: 'draft', poll: 'date poll', open: 'registration open', live: 'live', done: 'results', cancelled: 'cancelled' };
-  var EVENT_ROUTES = /^(event|players|flights|live|results|scores)/;
+  var EVENT_ROUTES = /^(event|players|flights|live|results|scores|round)/;
   function eventBar() {
     var list = S.events.filter(function (e) { return e.status !== 'cancelled'; });
     if (S.route === 'event/new') return '';
@@ -80,11 +80,11 @@
 
   /* ───────── routing ───────── */
   function go(r) { if (location.hash !== '#' + r) location.hash = r; else { S.route = r; render(); } }
-  window.addEventListener('hashchange', function () { S.route = location.hash.slice(1) || 'home'; render(); });
+  window.addEventListener('hashchange', function () { S.route = location.hash.slice(1) || 'home'; render(); if (S.route.indexOf('round/') === 0) window.scrollTo(0, 0); });
 
   var NAV = [['home', 'Group home'], ['event', 'Event: dates and setup'], ['players', 'Players and handicaps'], ['flights', 'Flights'],
     ['live', 'Live round'], ['results', 'Results'], ['past', 'Past events'], ['season', 'Season statistics'], ['settings', 'Group settings']];
-  function navOn(key) { return S.route === key || (key === 'event' && S.route.indexOf('event') === 0) || (key === 'home' && S.route === 'members') || (S.route === 'scores' && S.ev && key === (S.ev.status === 'done' ? 'results' : 'live')); }
+  function navOn(key) { return S.route === key || (key === 'event' && S.route.indexOf('event') === 0) || (key === 'home' && S.route === 'members') || ((S.route === 'scores' || S.route.indexOf('round/') === 0) && S.ev && key === (S.ev.status === 'done' ? 'results' : 'live')); }
 
   function shell(inner) {
     var g = S.group;
@@ -344,7 +344,6 @@
     var loops = S.evCourse.loops || [];
     var capOn = ev.cap != null && ev.cap !== '';
     return evHead(1, ev.status === 'draft' ? 'Step 1 · draft · members see nothing until you send the invitation' : 'Step 1 · setup · invitation already sent, changes show for members right away') +
-      (ev.status === 'draft' ? '<section class="card">' + startFrom('evFrom') + '</section>' : '') +
       '<section class="card col"><h2>1 Setup</h2><div class="grid">' +
       '<div class="field"><label for="evName">Name</label><input id="evName" value="' + esc(ev.name) + '"' + (locked ? ' disabled' : '') + '></div>' +
       '<div class="field"><label for="evCourse">Course</label><select id="evCourse"' + (locked ? ' disabled' : '') + '>' + courseOptions(ev.courseId || S.group.courseId) + '</select><span class="small muted">From the Parmate course database' + (S.group.courseId === ev.courseId ? ' · home course' : '') + '</span></div>' +
@@ -465,10 +464,6 @@
     if ($('#evCancel')) $('#evCancel').onclick = function () { if (confirm('Cancel the ' + ev.name + '? Members get a message that it is cancelled.')) M.cancelEvent(gid, eid, ev).then(function () { U.toast(ev.name + ' cancelled'); afterRemove(); }).catch(U.fail); };
     function upd(p, msg) { return M.updateEvent(gid, eid, p).then(function () { if (msg) U.toast(msg); }).catch(U.fail); }
     // step 1
-    if ($('#evFrom')) $('#evFrom').onchange = function () {
-      var f = fieldsFrom(this.value); if (!this.value) return;
-      upd(f, 'Setup filled in from ' + this.options[this.selectedIndex].text);
-    };
     if ($('#evCourse')) $('#evCourse').onchange = function () {
       M.loadCourse(this.value).then(function (c) {
         var lp = M.loopOf(c, { holes: ev.holes || 9 });
@@ -760,7 +755,7 @@
     var cols = '<th scope="col" style="width:8%">Pos</th><th scope="col" style="width:' + (showEdited ? 26 : 32) + '%">Player</th><th scope="col" style="width:9%">HCP</th><th scope="col" style="width:8%">Thru</th><th scope="col" style="width:11%">Points</th><th scope="col" style="width:11%">Net</th><th scope="col" style="width:10%">Strokes</th>' + (showEdited ? '<th scope="col" style="width:17%">Edited</th>' : '');
     function row(r, pos) {
       var ed = showEdited ? editedText(r) : '';
-      return '<tr><td style="font-weight:700;color:' + (pos && pos <= 3 ? 'var(--brand)' : 'inherit') + '">' + (pos || '-') + '</td><th scope="row" style="font-weight:500">' + esc(r.name) + (r.guest ? ' <span class="small muted">guest, no prize</span>' : '') +
+      return '<tr><td style="font-weight:700;color:' + (pos && pos <= 3 ? 'var(--brand)' : 'inherit') + '">' + (pos || '-') + '</td><th scope="row" style="font-weight:500">' + (showEdited ? '<a href="#round/' + encodeURIComponent(r.id) + '">' + esc(r.name) + '</a>' : esc(r.name)) + (r.guest ? ' <span class="small muted">guest, no prize</span>' : '') +
         (r.totals.capped != null ? ' <span class="small" style="color:var(--goldink);font-weight:400">capped from ' + r.totals.capped + '</span>' : '') + (r.nine ? ' <span class="small muted" style="font-weight:400">' + (r.nine === 'back' ? 'Back 9' : 'Front 9') + '</span>' : '') + '</th>' +
         '<td>' + r.hcp + '</td><td>' + (r.totals.complete ? 'F' : r.totals.thru) + '</td><td style="font-weight:' + (fmt === 'stableford' ? 700 : 400) + '">' + r.totals.points + '</td><td style="font-weight:' + (fmt === 'net' ? 700 : 400) + '">' + C.fmtToPar(r.totals.netToPar) + '</td><td>' + (r.totals.gross || '') + (r.totals.pickups ? '<span class="small muted" style="display:block;white-space:nowrap">' + r.totals.pickups + ' picked up</span>' : '') + '</td>' +
         (showEdited ? '<td class="small" style="color:' + (ed ? 'var(--goldink)' : 'var(--muted)') + '">' + (ed || '-') + '</td>' : '') + '</tr>';
@@ -841,7 +836,7 @@
       '<div class="grid"><div class="card" style="background:var(--deep);color:#fff;border:none"><div class="small" style="color:var(--gold);font-weight:700">WINNER · TROPHY</div><div style="font:700 22px Inter,sans-serif">' + (w ? esc(w.name) : '-') + '</div><div class="small">' + (w ? val(w) : '') + '</div></div>' +
       '<div class="card"><div class="small muted" style="font-weight:700">SECOND</div><div style="font:700 22px Inter,sans-serif">' + (second ? esc(second.name) : '-') + '</div><div class="small muted">' + (second ? val(second) + (tie ? ' · lower handicap wins the tie' : '') : '') + '</div></div></div>' +
       '<div class="row" style="align-items:flex-start;gap:20px"><section class="card" style="flex:999 1 520px;min-width:0;padding:16px 8px 8px">' + boardHtml(b, ev.format, true) +
-      '<p class="small muted" style="margin:8px 14px 6px">Scores changed by you or by another player in the flight are listed in Edited.</p></section><aside class="col" style="flex:1 1 260px">' + sideGames(b) + '</aside></div>');
+      '<p class="small muted" style="margin:8px 14px 6px">Click a name to see the scorecard per hole. Scores changed by you or by another player in the flight are listed in Edited.</p></section><aside class="col" style="flex:1 1 260px">' + sideGames(b) + '</aside></div>');
   }
   function bindResults() {
     if ($('#reopen')) $('#reopen').onclick = function () { if (confirm('Reopen the round? Players can change the scores of their own flight again, until you close the round.')) M.reopen(S.gid, S.ev._id, S.flights).then(function () { return M.feed(S.gid, S.ev._id, 'info', 'The round is open again for score corrections.'); }).then(function () { go('live'); }).catch(U.fail); };
@@ -871,6 +866,15 @@
   function bindPast() { bindSeason(); }
 
   /* ───────── A6b correct a score: the whole leaderboard as one scorecard ───────── */
+  /** Scorecards of a concluded round, opened from Results: the same view the members have. */
+  function vRound() {
+    var ev = S.ev, lp = loop(), id = decodeURIComponent(S.route.slice(6)), back = '<a href="#results">Back to results</a>';
+    if (!ev || ev.status !== 'done') return shell(back + '<h1>Scorecard</h1><div class="note">Scorecards open when the round is concluded.</div>');
+    var o = lp && S.entries.length ? U.roundOf(ev, lp, board(ev), S.flights, id) : null; if (!o) return shell(back + '<p class="muted">No scorecard for this player.</p>');
+    var c = U.roundCard(o);
+    return shell('<div>' + back + '<h1 style="margin-top:6px">Scorecard</h1><p class="muted" style="margin:6px 0 0">' + esc(ev.name) + (o.flight ? ' · Flight ' + o.flight.no : '') + (o.rows.length > 1 ? ' · click a name to switch' : '') + '</p></div>' +
+      '<div class="row" style="align-items:flex-start;gap:20px"><section class="card col" style="flex:1 1 280px">' + c.player + '</section><section class="card" style="flex:2 1 460px;min-width:0;padding:12px 8px">' + c.table + '</section></div>' + c.legend);
+  }
   function vScores() {
     var ev = S.ev, lp = loop(); if (!ev || ['live', 'done'].indexOf(ev.status) < 0 || !lp) return shell('<h1>Correct a score</h1><div class="note">Scores appear here once the flights are published.</div>');
     var b = board(ev), order = b.ranked.concat(b.nines, b.waiting), fid = S.fixFlight || '', back = ev.status === 'done' ? 'results' : 'live', is18 = lp.holes === 18;
@@ -1060,7 +1064,7 @@
       if (!S.user) { if (!$('#lgo, #eGo')) { app.innerHTML = vSignIn(); bindSignIn(); } return; } // drawn once, so typed text is never lost
       function keepTyped() { Object.keys(dirty).forEach(function (id) { var el = document.getElementById(id); if (el && el.value !== dirty[id]) el.value = dirty[id]; }); }
       if (S.route === 'create' || !S.gid) { app.innerHTML = vCreate(); bindCreate(); bindCommon(); keepTyped(); if (focus && $('#' + focus)) $('#' + focus).focus(); return; }
-      var v = VIEWS[S.route] || VIEWS.home; app.innerHTML = v[0](); v[1](); bindCommon();
+      var v = VIEWS[S.route] || (S.route.indexOf('round/') === 0 ? [vRound, function () {}] : VIEWS.home); app.innerHTML = v[0](); v[1](); bindCommon();
       keepTyped();
       if (focus) { var el = document.getElementById(focus); if (el && el !== document.activeElement) { el.focus(); try { if (selS != null) el.setSelectionRange(selS, selE); } catch (e) {} } }
     });
