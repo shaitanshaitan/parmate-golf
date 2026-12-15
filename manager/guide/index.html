@@ -83,7 +83,7 @@ label{display:block;font-size:14px;font-weight:500;color:var(--muted);margin-bot
 <div class="q"><label for="q2">What was unclear or took too long?</label><textarea id="q2" rows="3"></textarea></div>
 <div class="q"><label for="q3">Would all your members manage this on their phone? If not, where would they get stuck?</label><textarea id="q3" rows="3"></textarea></div>
 <div class="q"><label for="nm">Your name</label><input id="nm" autocomplete="name"></div>
-<div class="cta"><button class="btn" id="wa">Send to Robbie on WhatsApp</button><button class="btn sec" id="cp">Copy feedback</button></div><p id="msg" role="status"></p><p style="color:var(--muted);font-size:14px;margin:4px 0 0">WhatsApp opens with your feedback filled in. You choose Robbie as the contact and send it yourself.</p></section>
+<div class="cta"><button class="btn" id="mail">Send by email to Robbie</button><button class="btn sec" id="cp">Copy feedback</button></div><p id="msg" role="status"></p><p style="color:var(--muted);font-size:14px;margin:4px 0 0">Your email program opens with your feedback filled in, addressed to <a href="mailto:robbie@parmate.golf">robbie@parmate.golf</a>. Click send there to finish.</p></section>
 </main><dialog id="dlg"><img alt="" id="big"></dialog>
 <script>
 (function(){
@@ -97,8 +97,10 @@ document.querySelectorAll('textarea,#nm').forEach(function(t){t.value=D.t[t.id]|
 function text(){var o=['Parmate Manager test'+(D.t.nm?' by '+D.t.nm:'')],ok=0;steps.forEach(function(s){var n=s.dataset.n,a=D.a[n],r=(D.t['r'+n]||'').trim();if(a==='ok')ok++;if(a==='no'||r)o.push('Step '+n+', '+s.dataset.t+': '+(a==='no'?'SOMETHING IS OFF. ':a==='ok'?'Works. ':'')+r);});
 o.splice(1,0,ok+' of '+steps.length+' steps work.');[['q1','Missing'],['q2','Unclear or slow'],['q3','Members']].forEach(function(q){var v=(D.t[q[0]]||'').trim();if(v)o.push(q[1]+': '+v);});return o.join('\n');}
 var m=document.getElementById('msg');function copy(done){(navigator.clipboard?navigator.clipboard.writeText(text()):Promise.reject()).then(function(){m.textContent=done;},function(){window.prompt('Copy this text',text());});}
-document.getElementById('cp').onclick=function(){copy('Copied. Paste it in a message to Robbie.');};
-document.getElementById('wa').onclick=function(){var t=text();if(t.length>1800){copy('Your feedback is long, so it is copied instead. Paste it in WhatsApp.');return;}window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank','noopener');};
+document.getElementById('cp').onclick=function(){copy('Copied. Paste it in an email to robbie@parmate.golf.');};
+document.getElementById('mail').onclick=function(){var t=text(),long=encodeURIComponent(t).length>1800;
+copy(long?'Your feedback is long, so it is copied. Paste it in the email that opens and click send.':'Your email opens. Click send there. Nothing opened? Your feedback is also copied: paste it in an email to robbie@parmate.golf.');
+location.href='mailto:robbie@parmate.golf?subject='+encodeURIComponent('Parmate Manager test feedback'+(D.t.nm?' from '+D.t.nm:''))+'&body='+encodeURIComponent(long?'Paste your feedback here (it is already copied).':t.replace(/\n/g,'\r\n'));};
 var dlg=document.getElementById('dlg'),big=document.getElementById('big');document.querySelectorAll('[data-img]').forEach(function(b){b.onclick=function(){big.src=b.dataset.img;big.alt=b.querySelector('img').alt;dlg.showModal();};});dlg.onclick=function(){dlg.close();};
 paint();})();
 </script></body></html>
