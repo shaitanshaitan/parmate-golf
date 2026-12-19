@@ -47,6 +47,18 @@
       "map": "golf-amsteldijk-map.json",
       "mapV": "fb936498"
     },
+    "golfbaan-bentwoud": {
+      "name": "Golfbaan Bentwoud",
+      "aliases": [
+        "Bentwoud",
+        "Golfclub Bentwoud",
+        "Benthuizen"
+      ],
+      "gps": "golfbaan-bentwoud.json",
+      "v": "6c7ac489",
+      "map": "golfbaan-bentwoud-map.json",
+      "mapV": "2c9baf59"
+    },
     "golfbaan-dirkshorn": {
       "name": "Golfbaan Dirkshorn",
       "aliases": [
