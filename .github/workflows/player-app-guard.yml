@@ -6,6 +6,8 @@
 #      config or this guard itself) without the label "player-app-approved", or
 #   2. the pull request comes from a branch named manager/... and changes
 #      anything outside the manager/ folder, without that same label.
+# Exception: a branch named gps/... that changes only player/gps/*.json (GPS data
+# published by Course Builder, no code) passes without the label.
 #
 # Robbie adds the label "player-app-approved" only after a player app change has
 # been written up, discussed and approved. Removing the label makes the check fail again.
@@ -48,6 +50,21 @@ jobs:
           outside=""
           case "$HEAD_BRANCH" in
             manager/*) outside=$(echo "$changed" | grep -vE '^manager/' || true) ;;
+          esac
+
+          # GPS data from Course Builder: a gps/... branch that changes only the GPS
+          # data files (player/gps/*.json, no code) passes without the label.
+          # Robbie still reviews and merges it (decided 19 Dec 2026).
+          case "$HEAD_BRANCH" in
+            gps/*)
+              other=$(echo "$changed" | grep -vE '^player/gps/[a-z0-9-]+\.json$' || true)
+              if [ -z "$other" ]; then
+                echo "GPS data only (player/gps/*.json) from $HEAD_BRANCH: guard passes."
+                exit 0
+              fi
+              echo "Branch $HEAD_BRANCH changes more than GPS data files; normal rules apply:"
+              echo "$other" | sed 's/^/  /'
+              ;;
           esac
 
           if [ "$APPROVED" = "true" ]; then
