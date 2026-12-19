@@ -70,6 +70,18 @@
       "map": "golfbaan-dirkshorn-map.json",
       "mapV": "0706d10d"
     },
+    "golfbaan-spaarnwoude": {
+      "name": "Golfbaan Spaarnwoude",
+      "aliases": [
+        "Spaarnwoude",
+        "Golfclub Spaarnwoude",
+        "Velsen-Zuid"
+      ],
+      "gps": "golfbaan-spaarnwoude.json",
+      "v": "be5dfb86",
+      "map": "golfbaan-spaarnwoude-map.json",
+      "mapV": "faaa512a"
+    },
     "golfbaan-waterland-amsterdam": {
       "name": "Golfbaan Waterland-Amsterdam",
       "aliases": [
