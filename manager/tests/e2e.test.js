@@ -42,7 +42,7 @@ function png() {
   ok(!(await A.$('#amGo')) && (await text(A)).includes('Members join only through the Parmate app'), 'no members added by hand: members join through the app');
   await A.waitForFunction(() => document.body.innerText.includes('Draft · step 1'));
   ok(true, 'demo event starts as a draft at step 1');
-  await A.click('a[href="#event"]'); await A.waitForSelector('#evCourse');
+  await A.click('.m-nav [data-choose]'); await A.waitForSelector('#chBg'); await A.click((await A.$('[data-cont^="e:"]')) ? '[data-cont^="e:"]' : '[data-new="event"]'); await A.waitForSelector('#evCourse');
   ok(await A.$$eval('#evCourse option', o => o.length) >= 15, 'course chooser lists the Parmate course database');
   ok(await A.$eval('#evCap', i => i.value) === '36' && await A.$eval('#evCapOn', i => i.checked), 'handicap cap 36 comes from the group default');
   await A.selectOption('#evLoop', '18-holes');
@@ -100,7 +100,7 @@ function png() {
   ok(true, 'Sanne approved, sends the poll without a date');
 
   console.log('Admin: availability, pick a date, step 3');
-  await A.click('a[href="#event"]'); await A.waitForSelector('#demoPoll');
+  await A.click('.m-nav [data-choose]'); await A.waitForSelector('#chBg'); await A.click((await A.$('[data-cont^="e:"]')) ? '[data-cont^="e:"]' : '[data-new="event"]'); await A.waitForSelector('#demoPoll');
   ok(await A.$$eval('.steps li', l => l.map(x => x.innerText).join('|')) === '1 Setup|2 Dates|3 Registration · closed', 'event has three steps; registration closed until a date is picked');
   await A.click('#demoPoll');
   await A.waitForFunction(() => /\d+ of 14 answered/.test(document.body.innerText));
@@ -258,15 +258,15 @@ function png() {
   await A.fill('#mbSearch', '');
 
   console.log('Admin: new events, delete a draft, cancel an event');
-  await A.click('a[href="#event"]'); await A.waitForSelector('#evSel');
-  ok(await A.$('a[href="#event/new"]') !== null, 'event pages always offer + New event');
-  await A.click('a[href="#event/new"]'); await A.waitForSelector('#neFrom');
+  await A.evaluate(() => { location.hash = 'event'; }); await A.waitForSelector('#evSel');
+  ok(await A.$('.evbar [data-choose="new"]') !== null, 'event pages always offer + New event');
+  await A.click('.evbar [data-choose="new"], [data-choose="new"]'); await A.click('[data-new="event"]'); await A.waitForSelector('#neFrom');
   await A.selectOption('#neFrom', { label: 'Monthly 18 holes test' }); await A.click('#neGo');
   await A.waitForSelector('#evLoop');
   ok(await A.$eval('#evLoop', s => s.value) === '18-holes', 'new draft filled in from the template (18 holes)');
   await A.fill('#evName', 'July tournament'); await A.click('#evSave'); await A.waitForFunction(() => document.querySelector('h1').textContent === 'July tournament');
   // a second draft while July is in progress, then delete it
-  await A.click('a[href="#event/new"]'); await A.waitForSelector('#neGo'); await A.click('#neGo');
+  await A.click('.evbar [data-choose="new"], [data-choose="new"]'); await A.click('[data-new="event"]'); await A.waitForSelector('#neGo'); await A.click('#neGo');
   await A.waitForSelector('#evDel');
   ok(await A.$$eval('#evSel option', o => o.length) === 3, 'event selector lists June (results), July and the new draft');
   const seen = await P2.evaluate(() => new Promise(r => { const S = window.PMPlayerState, un = window.PMModel.watchMemberEvents(S.gid, l => { r({ member: l.map(e => e.status) }); setTimeout(() => un(), 0); }); }));

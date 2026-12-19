@@ -124,6 +124,21 @@
         return ops.length ? D.batch(ops) : null;
       });
     },
+    /** The League the pages show: the one picked, else the newest still running, else the newest. */
+    current: function (leagues, pickId) {
+      var p = pickId && leagues.filter(function (l) { return l._id === pickId; })[0];
+      return p || leagues.filter(function (l) { return l.status !== 'done'; })[0] || leagues[0] || null;
+    },
+    /** For Past events: a finished League with its champion and runner up (play-offs, else the table). */
+    summary: function (gid, lg, members) {
+      return D.list(L(gid, lg._id) + '/matches').then(function (ms) {
+        var pod = LG.podium(ms), t = MC.standings(members, ms.filter(function (m) { return !m.round || m.round === 'league'; }), lg.points);
+        var ids = {}; ms.forEach(function (m) { if (m.status === 'done') { ids[m.a.id] = 1; ids[m.b.id] = 1; } });
+        var first = pod.first ? { name: pod.first.name, note: 'won the final' } : t[0] && t[0].p ? { name: t[0].name, note: t[0].pts + ' points' } : null;
+        var second = pod.second ? { name: pod.second.name, note: 'lost the final' } : t[1] && t[1].p ? { name: t[1].name, note: t[1].pts + ' points' } : null;
+        return { lg: lg, players: Object.keys(ids).length, played: ms.filter(function (m) { return m.status === 'done'; }).length, first: first, second: second, third: pod.third || null, table: t };
+      });
+    },
     /** 1st, 2nd and 3rd once known. */
     podium: function (matches) {
       var by = {}; matches.forEach(function (m) { by[m._id] = m; });
@@ -200,9 +215,9 @@
         return D.update(MT(gid, lg._id, m._id), p);
       },
       /** Every match between two demo members in the play-offs: played and confirmed. */
-      playKnockout: function (gid, lg, matches, course) {
+      playKnockout: function (gid, lg, matches, course, all) {
         var lp = LG.loopFor(course, lg);
-        return Promise.all(matches.filter(function (m) { return m.round && m.round !== 'league' && m.status !== 'done' && /^demo-app-/.test(m.a.uid || '') && /^demo-app-/.test(m.b.uid || ''); }).map(function (m) {
+        return Promise.all(matches.filter(function (m) { return m.round && m.round !== 'league' && m.status !== 'done' && (all || (/^demo-app-/.test(m.a.uid || '') && /^demo-app-/.test(m.b.uid || ''))); }).map(function (m) {
           var copy = JSON.parse(JSON.stringify(m)); copy.hcpA = m.a.hcp; copy.hcpB = m.b.hcp; copy.s = {};
           var st = MC.calc(copy, lp, opts(lg)).strokes;
           for (var h = 1; h <= lp.holes + 9; h++) {

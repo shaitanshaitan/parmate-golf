@@ -28,7 +28,7 @@ const BASE = process.env.PM_URL || 'http://localhost:8765/', OUT = process.argv[
   await P.click('#jgo'); await P.waitForFunction(() => document.body.innerText.includes('Request sent'));
   await A.waitForSelector('[data-approve]'); await shot(A, 'a-approve'); await A.click('[data-approve]');
   await P.waitForFunction(() => document.body.innerText.includes('No event planned yet')); await shot(P, 'm-approved');
-  await A.click('a[href="#event"]'); await A.waitForSelector('#evNext'); await shot(A, 'a-setup');
+  await A.click('.m-nav [data-choose]'); await A.waitForSelector('#chBg'); await A.click((await A.$('[data-cont^="e:"]')) ? '[data-cont^="e:"]' : '[data-new="event"]'); await A.waitForSelector('#evNext'); await shot(A, 'a-setup');
   await A.click('#evNext'); await A.waitForSelector('.cal');
   const m0 = await A.evaluate(() => PMAdminState.calMonth); await A.click('[data-cal="1"]'); await A.waitForFunction(m => PMAdminState.calMonth !== m && document.querySelector('.cal button[data-day^="' + PMAdminState.calMonth + '"]'), m0);
   const sat = await A.$$eval('.cal button[data-day]', x => x.map(y => y.dataset.day).filter(d => [0, 6].includes(new Date(d + 'T12:00').getDay())));

@@ -6,16 +6,31 @@
   'use strict';
   var D = window.PMDB, M = window.PMModel, U = window.PMUI, LG = window.PMLeague, MC = window.PMMatch;
   var esc = U.esc, A = null;
-  var AS = { leagues: null, lg: null, matches: [], course: null, unM: null, form: null, filter: 'all', gid: null };
+  var AS = { leagues: null, lg: null, matches: [], course: null, unM: null, form: null, filter: 'all', gid: null, selId: null, past: null };
 
+  /** A League is an event: it is picked in the event selector, next to the monthly events. */
   function watch(gid, un) {
-    AS.gid = gid; AS.leagues = null; AS.lg = null; AS.matches = []; AS.form = null;
-    un.push(LG.watchLeagues(gid, function (l) {
-      AS.leagues = l; var cur = l[0] || null;
-      if (cur && (!AS.lg || AS.lg._id !== cur._id)) { if (AS.unM) AS.unM(); AS.unM = LG.watchMatches(gid, cur._id, function (x) { AS.matches = x; A.render(); }); un.push(function () { if (AS.unM) { AS.unM(); AS.unM = null; } }); }
-      AS.lg = cur; if (cur) M.loadCourse(cur.courseId).then(function (c) { AS.course = c; A.render(); });
-      A.render();
-    }));
+    AS.gid = gid; AS.leagues = null; AS.lg = null; AS.matches = []; AS.form = null; AS.past = null;
+    try { AS.selId = localStorage.getItem('pm_lgid_' + gid) || null; } catch (e) { AS.selId = null; }
+    un.push(function () { if (AS.unM) { AS.unM(); AS.unM = null; } });
+    un.push(LG.watchLeagues(gid, function (l) { AS.leagues = l; pick(); A.render(); }));
+  }
+  function pick() {
+    var cur = LG.current(AS.leagues || [], AS.selId);
+    if (cur && (!AS.lg || AS.lg._id !== cur._id)) {
+      if (AS.unM) AS.unM(); AS.matches = [];
+      AS.unM = LG.watchMatches(AS.gid, cur._id, function (x) { AS.matches = x; A.render(); });
+      M.loadCourse(cur.courseId).then(function (c) { AS.course = c; A.render(); });
+    }
+    AS.lg = cur;
+  }
+  function select(lid) { AS.selId = lid; try { localStorage.setItem('pm_lgid_' + AS.gid, lid || ''); } catch (e) {} AS.form = null; pick(); }
+  /** Finished Leagues for Past events, with champion and runner up (loaded once per change). */
+  function past() {
+    var done = (AS.leagues || []).filter(function (l) { return l.status === 'done'; }), key = done.map(function (l) { return l._id + (l.doneAt || ''); }).join() + '|' + members().length;
+    if (!done.length) return [];
+    if (!AS.past || AS.past.key !== key) { var c = AS.past = { key: key, list: null }; Promise.all(done.map(function (l) { return LG.summary(AS.gid, l, members()); })).then(function (x) { c.list = x; A.render(); }).catch(U.fail); }
+    return AS.past.list;
   }
   function members() { return A.S.members.filter(function (m) { return m.status === 'approved'; }); }
   function league() { return AS.matches.filter(function (m) { return !m.round || m.round === 'league'; }); }
@@ -31,14 +46,12 @@
     return AS.form;
   }
   function vSetup() {
-    var f = form(), edit = !!AS.lg, cs = A.S.courseList || [];
+    var edit = !!AS.lg && A.S.route !== 'league/new'; if (!edit && AS.form && AS.form._id) AS.form = null; if (edit && AS.form && AS.form._id !== AS.lg._id) AS.form = null;
+    var f = edit ? form() : (AS.form || (AS.form = LG.defaults(A.S.group))), cs = A.S.courseList || [];
     function chips(key, vals, label) { return '<div class="field"><span class="lbl">' + label + '</span><div class="chips">' + vals.map(function (v) { return '<button class="chip' + (f[key] === v[0] ? ' on' : '') + '" data-fset="' + key + '" data-fval="' + v[0] + '">' + v[1] + '</button>'; }).join('') + '</div></div>'; }
     function check(id, on, text) { return '<label class="lg-ck"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '>' + text + '</label>'; }
     var po = f.playoffs || {};
-    var body = head(edit ? 'League setup' : 'New competition', edit ? esc(f.name) + ' · changes count for matches from now on' : 'Choose what you want to run. Monthly events keep working next to a League.');
-    if (!edit) body += '<div class="lg-formats"><a class="card lg-fmt" href="#event/new"><b>One day event</b><span>Stableford or net strokeplay with flights, like the monthly round.</span></a>' +
-      '<div class="card lg-fmt on"><b>Match play League</b><span>Everyone can play everyone over a season. Players plan their own matches.</span></div>' +
-      '<div class="card lg-fmt off" aria-disabled="true"><b>Match play knockout</b><span>Draw and rounds with deadlines. Coming later.</span></div></div>';
+    var body = head(edit ? 'Dates and setup' : 'New Match play League', edit ? esc(f.name) + ' · Match play League · changes count for matches from now on' : 'Dates and setup. Monthly events keep running next to the League.');
     body += '<div class="lg-cards">' +
       '<section class="card col"><h2>Season</h2><div class="field"><label for="lgName">Name</label><input id="lgName" value="' + esc(f.name) + '"></div>' +
       '<div class="row" style="flex-wrap:nowrap"><div class="field" style="flex:1"><label for="lgStart">Starts</label><input id="lgStart" type="date" value="' + esc(f.start) + '"></div><div class="field" style="flex:1"><label for="lgEnd">Ends</label><input id="lgEnd" type="date" value="' + esc(f.end) + '"></div></div>' +
@@ -56,7 +69,7 @@
       '<section class="card col"><h2>Play-offs</h2>' + check('lgPo', po.on !== false, 'Top 4 play for 1st, 2nd and 3rd after the season') +
       '<div class="field"><label for="lgPair">Semi finals</label><select id="lgPair"><option value="1v3"' + (po.pairing !== '1v4' ? ' selected' : '') + '>1 vs 3 and 2 vs 4</option><option value="1v4"' + (po.pairing === '1v4' ? ' selected' : '') + '>1 vs 4 and 2 vs 3</option></select></div>' +
       check('lgThird', po.third !== false, 'Semi final losers play for 3rd place') + '<div class="small muted">All square after the last hole: extra holes until a hole is won. You set a play by date per round when the play-offs start.</div></section></div>' +
-      '<div class="row"><button class="btn" id="lgSave">' + (edit ? 'Save changes' : 'Open the League') + '</button>' + (edit ? '<a class="btn sec" href="#league">Back</a>' : '') + '<span class="small muted">' + (edit ? '' : 'Members see the League in the app and can challenge each other straight away.') + '</span></div>';
+      '<div class="row"><button class="btn" id="lgSave">' + (edit ? 'Save changes' : 'Open the League') + '</button>' + (edit ? '<a class="btn sec" href="#league">League table and matches</a>' : '') + '<span class="small muted">' + (edit ? '' : 'Members see the League in the app and can challenge each other straight away.') + '</span></div>';
     return A.shell(body);
   }
   function readForm() {
@@ -98,7 +111,9 @@
         return '<tr><td style="white-space:nowrap">' + (when(m) || '<span class="muted">not set</span>') + '</td><td>' + esc(m.a.name) + ' vs ' + esc(m.b.name) + (m.round && m.round !== 'league' ? '<div class="small muted">' + esc(LG.ROUND_NAME[m.round]) + '</div>' : '') + '</td><td><span class="pill" style="' + st[1] + '">' + txt + '</span></td><td><a href="#league/m/' + m._id + '">' + (m.status === 'done' ? 'Correct' : 'Open') + '</a></td></tr>'; }).join('') : '<tr><td colspan="4" class="muted">No matches here.</td></tr>') +
       '</tbody></table></div></section></div>';
     var demoN = members().filter(function (m) { return m.demo; }).length;
-    body += '<div class="row"><a class="btn sec" href="#league/setup">League setup</a>' + (demoN >= 6 && !AS.matches.some(function (m) { return /^demo-/.test(m._id); }) ? '<button class="btn gold" id="lgSeed">Test: fill the League with demo matches</button>' : '') +
+    if (lg.status === 'done') body += '<div class="ok">This League is finished. It is listed under Past events.</div>';
+    else if (lg.playoffs && lg.playoffs.on === false) body += '<div class="row"><button class="btn" id="lgClose">Close the League</button><span class="small muted">Without play-offs the table decides. Members see the final table; the League moves to Past events.</span></div>';
+    body += '<div class="row"><a class="btn sec" href="#league/setup">Dates and setup</a>' + (demoN >= 6 && !AS.matches.some(function (m) { return /^demo-/.test(m._id); }) ? '<button class="btn gold" id="lgSeed">Test: fill the League with demo matches</button>' : '') +
       (demoN < 6 ? '<span class="small muted">Add the demo members on Group home to test with a full League.</span>' : '') + '</div>';
     return A.shell(body);
   }
@@ -159,7 +174,8 @@
   function view() {
     if (AS.leagues === null) return A.shell('<p class="muted">Loading…</p>');
     var r = A.S.route;
-    if (!AS.lg || r === 'league/setup') return vSetup();
+    if (r === 'league/new' || (r === 'league/setup' && AS.lg)) return vSetup();
+    if (!AS.lg) return A.shell(head('Match play League') + '<div class="note">No League yet. Click Event: dates and setup and choose Match play League.</div>');
     if (r === 'league/playoffs') return vPlayoffs();
     if (r.indexOf('league/m/') === 0) return vMatch();
     return vOverview();
@@ -170,9 +186,13 @@
     if ($('#lgSave')) $('#lgSave').onclick = function () {
       var f = readForm(); if (!f.start || !f.end || f.end < f.start) return U.toast('Check the start and end date', true);
       var btn = this; btn.disabled = true;
-      (AS.lg ? LG.updateLeague(gid, AS.lg._id, f) : LG.createLeague(gid, Object.assign({ status: 'open', deadlines: { semi: '', final: '' } }, f)))
-        .then(function () { AS.form = null; U.toast(AS.lg ? 'Saved' : 'The League is open. Members see it in the app.'); A.go('league'); }).catch(function (e) { btn.disabled = false; U.fail(e); });
+      var edit = AS.lg && A.S.route !== 'league/new';
+      (edit ? LG.updateLeague(gid, AS.lg._id, f) : LG.createLeague(gid, Object.assign({ status: 'open', deadlines: { semi: '', final: '' } }, f)))
+        .then(function (lid) { AS.form = null; if (!edit) select(lid); U.toast(edit ? 'Saved' : 'The League is open. Members see it in the app.'); A.go('league'); }).catch(function (e) { btn.disabled = false; U.fail(e); });
     };
+    if ($('#lgClose')) $('#lgClose').onclick = function () { if (!confirm('Close the League? Open matches are cancelled and the table is final.')) return;
+      var open = league().filter(function (m) { return LG.ACTIVE.indexOf(m.status) >= 0; });
+      Promise.all(open.map(function (m) { return LG.cancel(gid, AS.lg._id, m); })).then(function () { return LG.updateLeague(gid, AS.lg._id, { status: 'done', doneAt: D.now() }); }).then(function () { U.toast('The League is closed'); }).catch(U.fail); };
     all('[data-lgf]').forEach(function (b) { b.onclick = function () { AS.filter = b.dataset.lgf; A.render(); }; });
     if ($('#lgSeed')) $('#lgSeed').onclick = function () { this.disabled = true; LG.demo.seed(gid, AS.lg, A.S.members, A.S.user.uid, AS.course).then(function () { U.toast('Demo matches added'); }).catch(U.fail); };
     if ($('#lgStartPo')) $('#lgStartPo').onclick = function () {
@@ -191,5 +211,6 @@
     }; });
     if ($('#lgCorrDone')) $('#lgCorrDone').onclick = function () { LG.clearCorrection(gid, AS.lg._id, m).then(function () { U.toast('Correction handled'); }).catch(U.fail); };
   }
-  window.PMAdminLeague = { init: function (api) { A = api; }, watch: watch, view: view, bind: bind, state: AS };
+  window.PMAdminLeague = { init: function (api) { A = api; }, watch: watch, view: view, bind: bind, state: AS, select: select, past: past,
+    list: function () { return AS.leagues || []; }, current: function () { return AS.lg; } };
 })();

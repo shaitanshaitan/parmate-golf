@@ -13,11 +13,33 @@
   /* ───────── data ───────── */
   function watch(gid, un) {
     LS.gid = gid; LS.leagues = []; LS.lg = null; LS.matches = []; LS.seen = null;
-    un.push(LG.watchLeagues(gid, function (l) {
-      LS.leagues = l; var cur = l[0] || null;
-      if (cur && (!LS.lg || LS.lg._id !== cur._id)) { if (LS.unM) LS.unM(); LS.unM = LG.watchMatches(gid, cur._id, onMatches); un.push(function () { if (LS.unM) { LS.unM(); LS.unM = null; } }); }
-      LS.lg = cur; if (cur) course(cur.courseId); P.render();
-    }));
+    LS.viewId = null; LS.past = null;
+    un.push(function () { if (LS.unM) { LS.unM(); LS.unM = null; } });
+    un.push(LG.watchLeagues(gid, function (l) { LS.leagues = l; pick(); P.render(); }));
+  }
+  /** The League shown: a finished one picked from Past events, else the one running now. */
+  function pick() {
+    var cur = LG.current(LS.leagues || [], LS.viewId);
+    if (cur && (!LS.lg || LS.lg._id !== cur._id)) { if (LS.unM) LS.unM(); LS.matches = []; LS.seen = null; LS.unM = LG.watchMatches(LS.gid, cur._id, onMatches); }
+    LS.lg = cur; if (cur) course(cur.courseId);
+  }
+  function viewing() { return LS.viewId && LS.lg && LS.lg._id === LS.viewId && LG.current(LS.leagues, null) && LG.current(LS.leagues, null)._id !== LS.viewId; }
+  /** Finished Leagues for the member's Past events (winner and the member's own place). */
+  function pastList() {
+    var done = (LS.leagues || []).filter(function (l) { return l.status === 'done'; }), key = done.map(function (l) { return l._id + (l.doneAt || ''); }).join();
+    if (!done.length) return [];
+    if (!LS.past || LS.past.key !== key) { var c = LS.past = { key: key, list: null }; Promise.all(done.map(function (l) { return LG.summary(LS.gid, l, members()); })).then(function (x) { c.list = x; P.render(); }).catch(U.fail); }
+    return LS.past.list;
+  }
+  function pastHtml() {
+    var l = pastList(); if (l === null) return '<p class="muted">Loading…</p>';
+    var me = meId();
+    return l.map(function (x) {
+      var mine = x.table.filter(function (r) { return r.id === me; })[0];
+      return '<button class="p-card row pastgo" data-pastlg="' + x.lg._id + '"><span><b>' + esc(x.lg.name) + '</b><span class="small muted">' + U.fmtDate(x.lg.start) + ' to ' + U.fmtDate(x.lg.end) + ' ' + String(x.lg.end).slice(0, 4) + ' · match play League · ' + x.lg.holes + ' holes</span>' +
+        (x.first ? '<span class="small">Champion: ' + esc(x.first.name) + '</span>' : '') +
+        '<span class="small" style="color:var(--brand);font-weight:600">' + (mine && mine.p ? 'You finished ' + U.ordinal(mine.pos) + ' in the table, ' + mine.pts + ' points' : 'You did not play') + '</span></span><i class="go" aria-hidden="true">›</i></button>';
+    }).join('');
   }
   function onMatches(l) {
     var prev = LS.seen; LS.matches = l; LS.seen = {};
@@ -71,7 +93,10 @@
     return '<span class="pill lg-pill" style="' + c + '">' + text + '</span>'; }
 
   /* ───────── layout ───────── */
-  function lgHead(title, back) { return P.head(title || (P.S.group ? P.S.group.name : 'League'), '', back || 'lg', true); }
+  function lgHead(title, back) {
+    return P.head(title || (P.S.group ? P.S.group.name : 'League'), '', back || 'lg', true) +
+      (viewing() ? '<div class="note row" style="justify-content:space-between;flex-wrap:nowrap;margin:10px 16px 0"><span>You are looking at ' + esc(LS.lg.name) + ', a past League.</span><button class="btn link" data-lgcur style="white-space:nowrap;font-weight:600">Current League</button></div>' : '');
+  }
   function subTabs() {
     var r = P.S.route;
     return '<nav class="lg-tabs" aria-label="League">' + [['lg', 'League'], ['lg/mine', 'My matches'], ['lg/follow', 'Follow']].map(function (t) {
@@ -423,12 +448,16 @@
     if ($('#lgCorrSend')) $('#lgCorrSend').onclick = function () { var t = $('#lgCorr').value.trim(); if (!t) return U.toast('Write what is not right', true); LG.askCorrection(gid, lid, m, meRec(), t).then(function () { LS.corr = null; U.toast('Sent to the organizer'); P.render(); }).catch(U.fail); };
   }
   // follow buttons appear on other League pages too
-  function bindAll() { bind(); if (P.S.route.indexOf('lg/m/') !== 0) document.querySelectorAll('[data-follow]').forEach(function (b) { b.onclick = function () { var x = byId(b.dataset.follow); var on = !(x.followers || {})[P.S.user.uid]; LG.follow(LS.gid, LS.lg._id, x._id, P.S.user.uid, on).then(function () { U.toast(on ? 'You follow this match' : 'Not following any more'); }).catch(U.fail); }; }); }
+  function bindAll() {
+    document.querySelectorAll('[data-pastlg]').forEach(function (b) { b.onclick = function () { LS.viewId = b.dataset.pastlg; pick(); var l = LS.lg; P.go(l && l.playoffs && l.playoffs.on !== false ? 'lg/playoffs' : 'lg'); window.scrollTo(0, 0); }; });
+    document.querySelectorAll('[data-lgcur]').forEach(function (b) { b.onclick = function () { LS.viewId = null; pick(); P.go('lg'); }; });
+    bind(); if (P.S.route.indexOf('lg/m/') !== 0) document.querySelectorAll('[data-follow]').forEach(function (b) { b.onclick = function () { var x = byId(b.dataset.follow); var on = !(x.followers || {})[P.S.user.uid]; LG.follow(LS.gid, LS.lg._id, x._id, P.S.user.uid, on).then(function () { U.toast(on ? 'You follow this match' : 'Not following any more'); }).catch(U.fail); }; }); }
 
   window.PMLeaguePlay = {
     init: function (api) { P = api; M.courses().then(function (l) { window.PMLeaguePlay.courseList = l; }); },
     watch: watch, view: view, bind: bindAll, state: LS,
     has: function () { return !!LS.lg; },
+    pastHtml: pastHtml, pastCount: function () { return (LS.leagues || []).filter(function (l) { return l.status === 'done'; }).length; },
     /** a member's open challenges to answer (for the tab badge) */
     toAnswer: function () { var me = P && P.S.me ? meId() : null; return LS.matches.filter(function (m) { return (m.status === 'challenge' && m.turn === me) || (m.status === 'toplan' && LG.side(m, me)); }).length; }
   };

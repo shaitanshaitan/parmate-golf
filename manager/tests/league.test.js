@@ -19,9 +19,11 @@ const until = (p, t) => p.waitForFunction(x => document.body.innerText.includes(
   const A = await open('?local=1', { width: 1280, height: 900 });
   await A.evaluate(() => { Object.keys(localStorage).forEach(k => localStorage.removeItem(k)); sessionStorage.clear(); }); await A.reload();
   await A.fill('#lname', 'Robbie B.'); await A.click('#lgo'); await A.waitForSelector('#demoGo'); await A.click('#demoGo'); await A.waitForSelector('#newCode');
-  await A.click('a[href="#league"]'); await A.waitForSelector('#lgSave');
+  await A.click('.m-nav [data-choose]'); await A.waitForSelector('#chBg'); ok(true, 'Events opens the chooser');
+  ok((await text(A)).includes('Monthly event') && (await text(A)).includes('Match play League') && (await text(A)).includes('Match play knockout'), 'chooser: monthly event or Match play League (knockout coming later)');
+  await shot(A, 'chooser');
+  await A.click('[data-new="league"]'); await A.waitForSelector('#lgSave');
   ok(await A.$eval('#lgCap', i => i.value) === '36', 'handicap cap comes from the group (36)');
-  ok((await text(A)).includes('Match play knockout'), 'the general match play mode shows the knockout as coming later');
   await shot(A, 'setup');
   await A.click('#lgSave'); await A.waitForSelector('#lgSeed'); ok(true, 'League opened');
   await A.click('#lgSeed'); await until(A, 'Correction asked'); ok(true, 'demo matches, a live match and a correction request');
@@ -71,6 +73,12 @@ const until = (p, t) => p.waitForFunction(x => document.body.innerText.includes(
   ok((await text(A)).includes('Semi final 1'), 'play-offs started from the table');
   if (await A.$('#lgPlayKo')) { await A.click('#lgPlayKo'); await until(A, 'Played'); }
   await shot(A, 'playoffs');
+  const ko = async () => A.evaluate(() => { const S = window.PMAdminLeague.state; return window.PMLeague.demo.playKnockout(S.gid, S.lg, S.matches, S.course, true); });
+  await ko(); await until(A, 'Final'); await A.waitForTimeout(400); await ko(); await A.waitForTimeout(600);
+  await A.goto(BASE + '?local=1#past'); await until(A, 'match play League'); ok((await text(A)).includes('won the final'), 'finished League in Past events with its champion');
+  await shot(A, 'past');
+  await P.goto(BASE + 'play/?local=1#past'); await until(P, 'Champion'); ok(true, 'members see the League in Past events');
+  await P.click('[data-pastlg]'); await until(P, 'League champion'); await shot(P, 'past-league');
   await P.goto(BASE + 'play/?local=1#lg/playoffs'); await until(P, 'How the play-offs work'); await shot(P, 'playoffs');
   ok((await text(P)).toLowerCase().includes('semi finals · play by mon 15 nov'), 'members see the semi finals and the play by date');
   const wide = await P.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);

@@ -49,13 +49,33 @@
     cleanAll(); render();
   }
   var STATUS_LABEL = { draft: 'draft', poll: 'date poll', open: 'registration open', live: 'live', done: 'results', cancelled: 'cancelled' };
-  var EVENT_ROUTES = /^(event|players|flights|live|results|scores|round)/;
+  var EVENT_ROUTES = /^(event|players|flights|live|results|scores|round|league)/;
+  var LG_LABEL = { open: 'match play League', playoffs: 'match play League, play-offs', done: 'match play League, finished' };
+  /* A Match play League is an event too (League artboards, Robbie 19 Dec 2026): it is set up from Events and picked in the same selector. */
+  function LGA() { return window.PMAdminLeague; }
+  function lgMode() { return S.route.indexOf('league') === 0 && S.route !== 'league/new'; }
+  function leagues() { return LGA() ? LGA().list() : []; }
   function eventBar() {
-    var list = S.events.filter(function (e) { return e.status !== 'cancelled'; });
-    if (S.route === 'event/new') return '';
-    return '<div class="evbar"><label for="evSel">Event</label><select id="evSel">' + (list.length ? '' : '<option value="">No events yet</option>') +
-      list.map(function (e) { return '<option value="' + e._id + '"' + (S.ev && e._id === S.ev._id ? ' selected' : '') + '>' + esc(e.name) + ' · ' + STATUS_LABEL[e.status] + (e.date ? ' · ' + U.fmtDate(e.date) : '') + '</option>'; }).join('') +
-      '</select><a class="btn sec" href="#event/new">+ New event</a></div>';
+    var list = S.events.filter(function (e) { return e.status !== 'cancelled'; }), lgs = leagues(), cur = LGA() && LGA().current();
+    if (S.route === 'event/new' || S.route === 'league/new') return '';
+    return '<div class="evbar"><label for="evSel">Event</label><select id="evSel">' + (list.length || lgs.length ? '' : '<option value="">No events yet</option>') +
+      lgs.map(function (l) { return '<option value="lg:' + l._id + '"' + (lgMode() && cur && cur._id === l._id ? ' selected' : '') + '>' + esc(l.name) + ' · ' + LG_LABEL[l.status] + '</option>'; }).join('') +
+      list.map(function (e) { return '<option value="' + e._id + '"' + (!lgMode() && S.ev && e._id === S.ev._id ? ' selected' : '') + '>' + esc(e.name) + ' · ' + STATUS_LABEL[e.status] + (e.date ? ' · ' + U.fmtDate(e.date) : '') + '</option>'; }).join('') +
+      '</select><button class="btn sec" data-choose="new">+ New event</button></div>';
+  }
+  /** Events: choose a monthly event (the normal tournament flow) or a Match play League, or carry on with one that runs. */
+  function chooser() {
+    var run = S.events.filter(function (e) { return ['draft', 'poll', 'open', 'live'].indexOf(e.status) >= 0; }), lgs = leagues().filter(function (l) { return l.status !== 'done'; });
+    var onlyNew = S.choose === 'new';
+    return '<div class="sheet-bg center" id="chBg"><div class="sheet col ev-choose" role="dialog" aria-modal="true" aria-labelledby="chT"><div class="row" style="justify-content:space-between"><h2 id="chT">' + (onlyNew ? 'New event' : 'Events') + '</h2><button class="btn sec" id="chClose" aria-label="Close">Close</button></div>' +
+      '<h3 class="lbl">Set up something new</h3><div class="lg-formats">' +
+      '<button class="card lg-fmt" data-new="event"><b>Monthly event</b><span>Stableford or net strokeplay on one day, with date poll, registration and flights.</span></button>' +
+      '<button class="card lg-fmt" data-new="league"><b>Match play League</b><span>Everyone can play everyone over a season. Players plan their own matches, top 4 play off.</span></button>' +
+      '<div class="card lg-fmt off" aria-disabled="true"><b>Match play knockout</b><span>Draw and rounds with deadlines. Coming later.</span></div></div>' +
+      (!onlyNew && (run.length || lgs.length) ? '<h3 class="lbl">Or continue with</h3><div class="col" style="gap:8px">' +
+        lgs.map(function (l) { return '<button class="ev-cont" data-cont="l:' + l._id + '"><b>' + esc(l.name) + '</b><span class="small muted">' + LG_LABEL[l.status] + '</span><i aria-hidden="true">›</i></button>'; }).join('') +
+        run.map(function (e) { return '<button class="ev-cont" data-cont="e:' + e._id + '"><b>' + esc(e.name) + '</b><span class="small muted">' + STATUS_LABEL[e.status] + (e.date ? ' · ' + U.fmtDate(e.date) : '') + '</span><i aria-hidden="true">›</i></button>'; }).join('') + '</div>' : '') +
+      '</div></div>';
   }
   function watchEvent(eid) {
     clear(S.unsubE); S.entries = []; S.avail = []; S.flights = []; S.scores = []; S.pins = []; S.feed = [];
@@ -84,8 +104,11 @@
   window.addEventListener('hashchange', function () { S.route = location.hash.slice(1) || 'home'; render(); if (S.route.indexOf('round/') === 0) window.scrollTo(0, 0); });
 
   var NAV = [['home', 'Group home'], ['event', 'Event: dates and setup'], ['players', 'Players and handicaps'], ['flights', 'Flights'],
-    ['live', 'Live round'], ['results', 'Results'], ['past', 'Past events'], ['season', 'Season statistics'], ['league', 'Match play League'], ['settings', 'Group settings']];
-  function navOn(key) { return S.route === key || (key === 'league' && S.route.indexOf('league') === 0) || (key === 'event' && S.route.indexOf('event') === 0) || (key === 'home' && S.route === 'members') || ((S.route === 'scores' || S.route.indexOf('round/') === 0) && S.ev && key === (S.ev.status === 'done' ? 'results' : 'live')); }
+    ['live', 'Live round'], ['results', 'Results'], ['past', 'Past events'], ['season', 'Season statistics'], ['settings', 'Group settings']];
+  /** With a Match play League picked, its own pages take the place of the monthly event pages. */
+  var NAV_LG = [['home', 'Group home'], ['event', 'Event: dates and setup'], ['league', 'League table and matches'], ['league/playoffs', 'Play-offs'],
+    ['past', 'Past events'], ['season', 'Season statistics'], ['settings', 'Group settings']];
+  function navOn(key) { return S.route === key || (key === 'league' && S.route.indexOf('league/m/') === 0) || (key === 'event' && (S.route.indexOf('event') === 0 || S.route === 'league/setup' || S.route === 'league/new')) || (key === 'home' && S.route === 'members') || ((S.route === 'scores' || S.route.indexOf('round/') === 0) && S.ev && key === (S.ev.status === 'done' ? 'results' : 'live')); }
 
   function shell(inner) {
     var g = S.group;
@@ -96,8 +119,8 @@
       '<a href="../play/' + location.search + '" style="color:#fff">Player page</a>' +
       '<button class="btn sec" id="signOut" style="min-height:34px;padding:6px 12px">Sign out</button></div></header>' +
       '<div class="m-wrap"><nav class="m-nav" aria-label="Manager">' +
-      NAV.map(function (n) { return '<a href="#' + n[0] + '" class="' + (navOn(n[0]) ? 'on' : '') + '">' + n[1] + '</a>'; }).join('') +
-      '</nav><main class="m-main">' + (EVENT_ROUTES.test(S.route) ? eventBar() : '') + inner + '</main></div>';
+      (lgMode() ? NAV_LG : NAV).map(function (n) { return '<a href="#' + n[0] + '" class="' + (navOn(n[0]) ? 'on' : '') + '"' + (n[0] === 'event' ? ' data-choose="all"' : '') + '>' + n[1] + '</a>'; }).join('') +
+      '</nav><main class="m-main">' + (EVENT_ROUTES.test(S.route) ? eventBar() : '') + inner + '</main></div>' + (S.choose ? chooser() : '');
   }
 
   /* ───────── A0 sign in, A0b create ───────── */
@@ -158,6 +181,13 @@
   }
 
   /* ───────── A1 group home, A1b all members ───────── */
+  function leagueCard() {
+    var lg = LGA() && LGA().current(); if (!lg || lg.status === 'done') return '';
+    var ms = LGA().state.matches, played = ms.filter(function (m) { return m.status === 'done'; }).length, live = ms.filter(function (m) { return m.status === 'live'; }).length;
+    return '<section class="card col"><div class="row" style="justify-content:space-between"><h2>Match play League</h2><span class="pill gold">' + (lg.status === 'playoffs' ? 'play-offs' : 'running') + '</span></div>' +
+      '<div style="font:600 22px Inter,sans-serif;color:var(--ink2)">' + esc(lg.name) + '</div><div class="muted small">' + U.fmtDate(lg.start) + ' to ' + U.fmtDate(lg.end) + ' · ' + played + ' matches played' + (live ? ' · ' + live + ' live now' : '') + '</div>' +
+      '<div class="row"><button class="btn" data-lgopen="' + lg._id + '">Open League</button></div></section>';
+  }
   function vHome() {
     var g = S.group; if (!g) return shell('<p class="muted">Loading…</p>');
     var pending = S.members.filter(function (m) { return m.status === 'pending'; });
@@ -177,7 +207,7 @@
       evCard = '<div class="row" style="justify-content:space-between"><h2>Next event</h2><span class="pill gold">' + label + '</span></div>' +
         '<div style="font:600 22px Inter,sans-serif;color:var(--ink2)">' + esc(ev.name) + '</div><div class="muted small">' + esc(ev.courseName || g.courseName) + ' · ' + (ev.holes || 9) + ' holes · ' +
         formatName(ev.format) + ' · ' + line + '</div><div class="bar"><i style="width:' + pct + '%"></i></div>' +
-        '<div class="row"><a class="btn" href="#' + (ev.status === 'live' ? 'live' : ev.status === 'open' ? 'players' : 'event') + '">Open event</a><a class="btn sec" href="#event/new">+ New event</a></div>' +
+        '<div class="row"><a class="btn" href="#' + (ev.status === 'live' ? 'live' : ev.status === 'open' ? 'players' : 'event') + '">Open event</a><button class="btn sec" data-choose="new">+ New event</button></div>' +
         (next.length > 1 ? '<div class="small muted">Also in progress: ' + next.filter(function (e) { return e !== ev; }).map(function (e) { return '<button class="btn link small" data-selev="' + e._id + '">' + esc(e.name) + ' (' + STATUS_LABEL[e.status] + ')</button>'; }).join(', ') + '</div>' : '');
     }
     var preview = approved.slice(0, 8);
@@ -185,7 +215,7 @@
       '<div><h1>' + esc(g.name) + '</h1><p class="muted" style="margin:6px 0 0">' + esc(g.courseName) + ' · ' + approved.length + ' members</p></div></div>' +
       '<div class="card row" style="padding:10px 14px"><div><div class="small muted">Group code</div><div style="font:700 22px Inter,sans-serif;letter-spacing:.18em">' + esc(g.code) + '</div></div>' +
       '<button class="btn sec" id="newCode">New code</button><button class="btn sec" id="copyMsg">Copy invite</button></div></div>' +
-      '<div class="grid"><section class="card col">' + evCard + '</section>' +
+      '<div class="grid"><section class="card col">' + evCard + '</section>' + leagueCard() +
       '<section class="card col"><div class="row" style="justify-content:space-between"><h2>Join requests</h2><span class="pill dark">' + pending.length + '</span></div>' +
       (pending.length ? pending.map(function (m) {
         return '<div class="row" style="border-top:1px solid var(--line);padding-top:10px">' + U.av(m.name) + '<div style="flex:1;min-width:120px"><b style="font-weight:500">' + esc(m.name) + '</b><div class="small muted">HCP ' + m.hcp + ' · ' + (m.gender === 'F' ? 'woman' : 'man') + '</div></div>' +
@@ -854,13 +884,21 @@
     var done = S.events.filter(function (e) { return e.status === 'done'; }), off = S.events.filter(function (e) { return e.status === 'cancelled'; });
     var key = S.gid + done.map(function (e) { return e._id + e.concludedAt + (e.correctedAt || ''); }).join();
     if (!pastCache || pastCache.key !== key) { var c = pastCache = { key: key, list: null }; M.pastEvents(S.gid, S.events).then(function (l) { c.list = l; render(); }).catch(U.fail); }
-    var l = pastCache.list, h = '<div class="m-head"><div><h1>Past events</h1><p class="muted" style="margin:6px 0 0">' + done.length + ' concluded event' + (done.length === 1 ? '' : 's') + ', newest first</p></div></div>';
-    if (!l) return shell(h + '<p class="muted">Loading…</p>');
+    var lgp = LGA() ? LGA().past() : [], nDone = done.length + (LGA() ? leagues().filter(function (x) { return x.status === 'done'; }).length : 0);
+    var l = pastCache.list, h = '<div class="m-head"><div><h1>Past events</h1><p class="muted" style="margin:6px 0 0">' + nDone + ' concluded event' + (nDone === 1 ? '' : 's') + ', newest first</p></div></div>';
+    if (!l || lgp === null) return shell(h + '<p class="muted">Loading…</p>');
+    var rows = l.map(function (x) { return { at: x.ev.date || '', html: pastRow(x) }; }).concat(lgp.map(function (x) {
+      var lg = x.lg;
+      return { at: lg.end || '', html: '<tr><th scope="row" style="font-weight:500">' + esc(lg.name) + '<span class="small muted" style="display:block;font-weight:400">' + esc(lg.courseName || '') + '</span></th><td>' + U.fmtDate(lg.start) + ' to ' + U.fmtDate(lg.end) + ' ' + String(lg.end).slice(0, 4) + '</td><td>' + lg.holes + ' holes, match play League</td><td>' + x.players + '</td>' +
+        [x.first, x.second].map(function (r) { return '<td>' + (r ? '<b style="font-weight:600">' + esc(r.name) + '</b><span class="small muted" style="display:block">' + esc(r.note) + '</span>' : '-') + '</td>'; }).join('') +
+        '<td style="text-align:right"><button class="btn sec" data-lgopen="' + lg._id + '" data-to="' + (lg.playoffs && lg.playoffs.on !== false ? 'league/playoffs' : 'league') + '">Results</button></td></tr>' };
+    })).sort(function (a, b) { return a.at < b.at ? 1 : -1; });
     function val(x, r) { return x.ev.format === 'net' ? 'net ' + C.fmtToPar(r.totals.netToPar) : r.totals.points + ' points'; }
-    return shell(h + (l.length ? '<section class="card" style="padding:8px 6px"><div class="scroll"><table class="t"><thead><tr><th scope="col">Event</th><th scope="col">Date</th><th scope="col">Format</th><th scope="col">Players</th><th scope="col">Winner</th><th scope="col">Second</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead><tbody>' +
-      l.map(function (x) { return '<tr><th scope="row" style="font-weight:500">' + esc(x.ev.name) + '<span class="small muted" style="display:block;font-weight:400">' + esc(x.ev.courseName || '') + '</span></th><td>' + (x.ev.date ? U.fmtDate(x.ev.date) + ' ' + x.ev.date.slice(0, 4) : '-') + '</td><td>' + x.holes + ' holes, ' + formatName(x.ev.format) + '</td><td>' + x.players + '</td>' +
+    function pastRow(x) { return '<tr><th scope="row" style="font-weight:500">' + esc(x.ev.name) + '<span class="small muted" style="display:block;font-weight:400">' + esc(x.ev.courseName || '') + '</span></th><td>' + (x.ev.date ? U.fmtDate(x.ev.date) + ' ' + x.ev.date.slice(0, 4) : '-') + '</td><td>' + x.holes + ' holes, ' + formatName(x.ev.format) + '</td><td>' + x.players + '</td>' +
         [0, 1].map(function (i) { var r = x.top[i]; return '<td>' + (r ? '<b style="font-weight:600">' + esc(r.name) + '</b><span class="small muted" style="display:block">' + val(x, r) + '</span>' : '-') + '</td>'; }).join('') +
-        '<td style="text-align:right"><button class="btn sec" data-results="' + x.ev._id + '">Results</button></td></tr>'; }).join('') + '</tbody></table></div></section>'
+        '<td style="text-align:right"><button class="btn sec" data-results="' + x.ev._id + '">Results</button></td></tr>'; }
+    return shell(h + (rows.length ? '<section class="card" style="padding:8px 6px"><div class="scroll"><table class="t"><thead><tr><th scope="col">Event</th><th scope="col">Date</th><th scope="col">Format</th><th scope="col">Players</th><th scope="col">Winner</th><th scope="col">Second</th><th scope="col"><span class="sr-only">Open</span></th></tr></thead><tbody>' +
+      rows.map(function (r) { return r.html; }).join('') + '</tbody></table></div></section>'
       : '<div class="note">No concluded events yet. An event moves here when its round is finished.</div>') +
       (off.length ? '<section class="card col"><h2>Cancelled</h2>' + off.map(function (e) { return '<div>' + esc(e.name) + (e.date ? ' · ' + U.fmtDate(e.date) : '') + '</div>'; }).join('') + '</section>' : ''));
   }
@@ -1060,7 +1098,7 @@
     requestAnimationFrame(function () {
       pendingRender = false; if (pressed()) return;
       if (editing && editing.isConnected && document.activeElement === editing && S.route === lastRoute) { lateEdit = true; return; }
-      if (S.route !== lastRoute) { cleanAll(); lastRoute = S.route; S.fix = null; }
+      if (S.route !== lastRoute) { cleanAll(); lastRoute = S.route; S.fix = null; S.choose = null; }
       var app = $('#app'), act = document.activeElement, focus = act && act.id, selS = act && act.selectionStart, selE = act && act.selectionEnd;
       if (!S.user) { if (!$('#lgo, #eGo')) { app.innerHTML = vSignIn(); bindSignIn(); } return; } // drawn once, so typed text is never lost
       function keepTyped() { Object.keys(dirty).forEach(function (id) { var el = document.getElementById(id); if (el && el.value !== dirty[id]) el.value = dirty[id]; }); }
@@ -1073,8 +1111,21 @@
   function bindCommon() {
     if ($('#signOut')) $('#signOut').onclick = function () { D.auth.signOut(); };
     if ($('#grpSel')) $('#grpSel').onchange = function () { openGroup(this.value); };
-    if ($('#evSel')) $('#evSel').onchange = function () { if (this.value) selectEvent(this.value); };
+    if ($('#evSel')) $('#evSel').onchange = function () {
+      var v = this.value; if (!v) return;
+      if (v.indexOf('lg:') === 0) { LGA().select(v.slice(3)); go('league'); return; }
+      selectEvent(v); if (lgMode()) go('event');
+    };
     document.querySelectorAll('[data-selev]').forEach(function (b) { b.onclick = function () { selectEvent(b.dataset.selev); }; });
+    document.querySelectorAll('[data-choose]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); S.choose = b.dataset.choose; render(); }; });
+    if ($('#chClose')) $('#chClose').onclick = function () { S.choose = null; render(); };
+    if ($('#chBg')) $('#chBg').onclick = function (e) { if (e.target.id === 'chBg') { S.choose = null; render(); } };
+    document.querySelectorAll('[data-new]').forEach(function (b) { b.onclick = function () { S.choose = null; go(b.dataset.new === 'league' ? 'league/new' : 'event/new'); }; });
+    document.querySelectorAll('[data-cont]').forEach(function (b) { b.onclick = function () {
+      var v = b.dataset.cont; S.choose = null;
+      if (v[0] === 'l') { LGA().select(v.slice(2)); go('league/setup'); } else { selectEvent(v.slice(2)); go('event'); }
+    }; });
+    document.querySelectorAll('[data-lgopen]').forEach(function (b) { b.onclick = function () { LGA().select(b.dataset.lgopen); go(b.dataset.to || 'league'); }; });
   }
 
   if (window.PMAdminLeague) window.PMAdminLeague.init({ S: S, shell: shell, render: render, go: go });

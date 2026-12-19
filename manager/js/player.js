@@ -242,7 +242,7 @@
     else if (ev.status === 'open') body += registerCard(ev);
     else if (ev.status === 'live') body += liveCard(ev);
     else body += doneCard(ev);
-    var past = S.events.filter(function (e) { return e.status === 'done'; }).length;
+    var past = S.events.filter(function (e) { return e.status === 'done'; }).length + (window.PMLeaguePlay ? window.PMLeaguePlay.pastCount() : 0);
     if (past) body += '<a class="p-card row pastgo" href="#past"><span><b>Past events</b><span class="small muted">' + past + (past === 1 ? ' event' : ' events') + ' with leaderboard and scorecards</span></span><i class="go" aria-hidden="true">›</i></a>';
     if (g.about || g.logo) body += '<div class="p-card row" style="flex-wrap:nowrap;align-items:flex-start">' + (g.logo ? logoOr(g, 48) : '') + '<span class="small muted">' + esc(g.about || '') + '</span></div>';
     return page(head(g.name || 'Group', esc((ev && ev.courseName) || g.courseName || ''), 't', true), body);
@@ -510,8 +510,9 @@
     var done = S.events.filter(function (e) { return e.status === 'done'; }), key = S.gid + done.map(function (e) { return e._id + e.concludedAt + (e.correctedAt || ''); }).join();
     if (!pastCache || pastCache.key !== key) { var c = pastCache = { key: key, list: null }; M.pastEvents(S.gid, done).then(function (l) { c.list = l; render(); }).catch(U.fail); }
     function score(ev, t) { return ev.format === 'net' ? 'net ' + C.fmtToPar(t.netToPar) : t.points + ' points'; }
-    return page(head('Past events', esc(S.group ? S.group.name : ''), 'group', true), !pastCache.list ? '<p class="muted">Loading…</p>' : !done.length ? '<div class="p-card muted">No concluded events yet.</div>' :
-      '<div class="small muted">Click an event to see its leaderboard and scorecards.</div>' + pastCache.list.map(function (x) {
+    var lgPast = window.PMLeaguePlay ? window.PMLeaguePlay.pastCount() : 0;
+    return page(head('Past events', esc(S.group ? S.group.name : ''), 'group', true), !pastCache.list ? '<p class="muted">Loading…</p>' : !done.length && !lgPast ? '<div class="p-card muted">No concluded events yet.</div>' :
+      '<div class="small muted">Click an event to see its leaderboard and scorecards.</div>' + (lgPast ? window.PMLeaguePlay.pastHtml() : '') + pastCache.list.map(function (x) {
         var w = x.top[0], me = x.ranking.filter(function (r) { return r.id === S.user.uid; })[0], played = x.all.filter(function (r) { return r.id === S.user.uid; })[0];
         return '<button class="p-card row pastgo" data-past="' + x.ev._id + '"><span><b>' + esc(x.ev.name) + '</b><span class="small muted">' + (x.ev.date ? U.fmtDate(x.ev.date) + ' ' + x.ev.date.slice(0, 4) + ' · ' : '') + esc(x.ev.courseName || '') + ' · ' + x.holes + ' holes</span>' +
           (w ? '<span class="small">🏆 ' + esc(w.name) + ', ' + score(x.ev, w.totals) + '</span>' : '') +
