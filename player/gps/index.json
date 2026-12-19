@@ -70,6 +70,18 @@
       "map": "golfbaan-dirkshorn-map.json",
       "mapV": "0706d10d"
     },
+    "golfbaan-het-rijk-van-nunspeet": {
+      "name": "Golfbaan Het Rijk van Nunspeet",
+      "aliases": [
+        "Het Rijk van Nunspeet",
+        "Nunspeet",
+        "Golfclub Het Rijk van Nunspeet"
+      ],
+      "gps": "golfbaan-het-rijk-van-nunspeet.json",
+      "v": "8ed505aa",
+      "map": "golfbaan-het-rijk-van-nunspeet-map.json",
+      "mapV": "096d05ba"
+    },
     "golfbaan-spaarnwoude": {
       "name": "Golfbaan Spaarnwoude",
       "aliases": [
