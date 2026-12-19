@@ -85,6 +85,29 @@ service cloud.firestore {
         allow read, write: if isOrganizer(gid);
       }
 
+      // League (match play over a season). Organizers set it up and can change any match (corrections, play-offs, test data).
+      match /leagues/{lid} {
+        allow read: if canSee(gid);
+        allow write: if isOrganizer(gid);
+
+        match /matches/{mid} {
+          allow read: if canSee(gid);
+          allow write: if isOrganizer(gid);
+          // A member challenges another member: always as player a, as a League match.
+          allow create: if isMember(gid) && request.resource.data.a.uid == me() && request.resource.data.a.id == me()
+                        && request.resource.data.uids[0] == me() && request.resource.data.round == 'league'
+                        && request.resource.data.status == 'challenge' && request.resource.data.by == me();
+          // The two players plan, play, confirm and ask for a correction. Who plays, the round and the corrections stay as they are.
+          allow update: if isMember(gid) && me() in resource.data.uids
+                        && onlyChanges(['status', 'by', 'turn', 'slots', 'date', 'time', 'message', 's', 'c', 'hcpA', 'hcpB', 'startedAt',
+                                        'result', 'confirmedBy', 'confirmedAt', 'correction', 'updatedAt', 'declinedAt', 'cancelledAt', 'followers'])
+                        && request.resource.data.get('fix', {}) == resource.data.get('fix', {});
+          // Any member may follow or unfollow, for themself only.
+          allow update: if isMember(gid) && onlyChanges(['followers'])
+                        && request.resource.data.get('followers', {}).diff(resource.data.get('followers', {})).affectedKeys().hasOnly([me()]);
+        }
+      }
+
       match /events/{eid} {
         // Drafts (status 'draft') are for admins only; members can't read them.
         allow read: if isAdmin(gid) || (isMember(gid) && sentToMembers(resource.data));

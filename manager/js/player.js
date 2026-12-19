@@ -67,6 +67,7 @@
   function watchApproved(gid) {
     S.un.push(D.watchCol(M.G(gid) + '/members', function (l) { S.memberList = l; }));
     S.un.push(D.watchDoc(M.G(gid), function (g) { S.group = g; if (g) M.loadCourse(g.courseId).then(function (c) { S.course = c; loadEvCourse(); render(); }); render(); }));
+    if (window.PMLeaguePlay) window.PMLeaguePlay.watch(gid, S.un);
     S.un.push(M.watchMemberEvents(gid, function (l) {
       // drafts (step 1 of the setup) never reach members; a cancelled event shows only as a short notice for two weeks
       S.events = l.filter(function (e) { return e.status !== 'cancelled'; }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
@@ -168,10 +169,13 @@
   }
   function head(title, sub, back, tabs) {
     return '<div class="pa-top">' + U.testbar() + appHead() + '<div class="pa-title"><h1>' + esc(title) + '</h1><a class="pa-back" href="#' + (back || 'home') + '">BACK</a></div></div>' +
-      (tabs ? '<nav class="pa-tabs" aria-label="Group">' + [['group', 'Events'], ['board', 'Leaderboard'], ['season', 'Season']].map(function (t) {
-        return '<a href="#' + t[0] + '" class="' + (S.route === t[0] || (t[0] === 'group' && (S.route === 'card' || S.route === 'past')) || (t[0] === 'board' && S.route.indexOf('round/') === 0) ? 'on' : '') + '">' + t[1] + '</a>'; }).join('') + '</nav>' : '') +
+      (tabs ? '<nav class="pa-tabs' + (LGP() ? ' four' : '') + '" aria-label="Group">' + [['group', 'Events'], ['board', 'Leaderboard'], ['season', 'Season']].concat(LGP() ? [['lg', 'League']] : []).map(function (t) {
+        var n = t[0] === 'lg' ? window.PMLeaguePlay.toAnswer() : 0;
+        return '<a href="#' + t[0] + '" class="' + (S.route === t[0] || (t[0] === 'group' && (S.route === 'card' || S.route === 'past')) || (t[0] === 'board' && S.route.indexOf('round/') === 0) || (t[0] === 'lg' && S.route.indexOf('lg') === 0) ? 'on' : '') + '">' + t[1] + (n ? ' <b class="tabbadge" aria-label="' + n + ' to answer">' + n + '</b>' : '') + '</a>'; }).join('') + '</nav>' : '') +
       (sub ? '<div class="pa-sub">' + sub + '</div>' : '');
   }
+  /** League (match play), screens in league-play.js: shown as a fourth group tab once the group has a League. */
+  function LGP() { return window.PMLeaguePlay && window.PMLeaguePlay.has(); }
   function page(h, body, cls) { return '<div class="p-shell">' + h + '<main class="p-main' + (cls ? ' ' + cls : '') + '">' + body + '</main>' + dock() + '</div>' + (S.sheet ? sheetHtml() : '') + (S.menuOpen ? menuHtml() : ''); }
   function myName() { var g = S.groups.filter(function (x) { return x.member && x.member.name; })[0]; return (S.me && S.me.name) || (g && g.member.name) || S.user.displayName || S.user.email || ''; }
   function myHcp() { var g = S.groups.filter(function (x) { return x.member && x.member.hcp != null; })[0]; return S.me && S.me.hcp != null ? S.me.hcp : g ? g.member.hcp : null; }
@@ -657,21 +661,23 @@
     requestAnimationFrame(function () {
       queued = false; if (pressed()) return; if (busyTyping()) { S.late = true; return; } S.late = false;
       var app = $('#app'), keep = {}, html;
-      ['jc', 'jn', 'jh', 'jg', 'pinM', 'pinWho', 'ln'].forEach(function (id) { var el = document.getElementById(id); if (el) keep[id] = el.value; });
+      ['jc', 'jn', 'jh', 'jg', 'pinM', 'pinWho', 'ln', 'lgCorr'].forEach(function (id) { var el = document.getElementById(id); if (el) keep[id] = el.value; });
       var focus = document.activeElement && document.activeElement.id;
       if (!S.user) html = vSignIn();
       else if (S.route === 'home') html = vHome();
       else if (S.route === 't' || !S.gid) html = vList();
+      else if (S.route.indexOf('lg') === 0 && window.PMLeaguePlay && S.me && S.me.status === 'approved') html = window.PMLeaguePlay.view() || vGroup();
       else html = (S.route.indexOf('profile') === 0 ? vProfile : S.route.indexOf('round/') === 0 ? vRound : { group: vGroup, card: vCard, board: vBoard, feed: vFeed, season: vSeason, past: vPast }[S.route] || vGroup)();
       drawn.route = S.route; drawn.user = S.user; drawn.sheet = S.sheet; drawn.menu = S.menuOpen;
       if (html === drawn.html) return; // nothing changed on this page
       drawn.html = html; app.innerHTML = html;
       Object.keys(keep).forEach(function (id) { var el = document.getElementById(id); if (el) el.value = keep[id]; });
       if (focus && document.getElementById(focus)) document.getElementById(focus).focus();
-      bind();
+      bind(); if (window.PMLeaguePlay) window.PMLeaguePlay.bind();
     });
   }
 
+  if (window.PMLeaguePlay) window.PMLeaguePlay.init({ S: S, page: page, head: head, render: render, go: go });
   S.route = location.hash.slice(1) || 'home'; readLink();
   D.auth.onChange(function (u) {
     S.user = u; clear(S.un); clear(S.unE); S.gid = null; S.me = null;

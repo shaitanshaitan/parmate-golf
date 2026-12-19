@@ -21,6 +21,7 @@
     clear(S.unsubG); clear(S.unsubE); S.gid = gid; S.ev = null; S.evId = null; localStorage.setItem('pm_gid', gid);
     S.unsubG.push(D.watchDoc(M.G(gid), function (g) { S.group = g; if (g) M.loadCourse(g.courseId).then(function (c) { S.course = c; loadEvCourse(); render(); }); render(); }));
     S.unsubG.push(D.watchCol(M.G(gid) + '/members', function (l) { S.members = l.sort(byName); render(); }));
+    if (window.PMAdminLeague) window.PMAdminLeague.watch(gid, S.unsubG);
     S.unsubG.push(D.watchCol(M.G(gid) + '/templates', function (l) { S.templates = l.sort(byName); render(); }));
     S.unsubG.push(D.watchCol(M.G(gid) + '/events', function (l) {
       S.events = l.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
@@ -83,8 +84,8 @@
   window.addEventListener('hashchange', function () { S.route = location.hash.slice(1) || 'home'; render(); if (S.route.indexOf('round/') === 0) window.scrollTo(0, 0); });
 
   var NAV = [['home', 'Group home'], ['event', 'Event: dates and setup'], ['players', 'Players and handicaps'], ['flights', 'Flights'],
-    ['live', 'Live round'], ['results', 'Results'], ['past', 'Past events'], ['season', 'Season statistics'], ['settings', 'Group settings']];
-  function navOn(key) { return S.route === key || (key === 'event' && S.route.indexOf('event') === 0) || (key === 'home' && S.route === 'members') || ((S.route === 'scores' || S.route.indexOf('round/') === 0) && S.ev && key === (S.ev.status === 'done' ? 'results' : 'live')); }
+    ['live', 'Live round'], ['results', 'Results'], ['past', 'Past events'], ['season', 'Season statistics'], ['league', 'Match play League'], ['settings', 'Group settings']];
+  function navOn(key) { return S.route === key || (key === 'league' && S.route.indexOf('league') === 0) || (key === 'event' && S.route.indexOf('event') === 0) || (key === 'home' && S.route === 'members') || ((S.route === 'scores' || S.route.indexOf('round/') === 0) && S.ev && key === (S.ev.status === 'done' ? 'results' : 'live')); }
 
   function shell(inner) {
     var g = S.group;
@@ -1064,7 +1065,7 @@
       if (!S.user) { if (!$('#lgo, #eGo')) { app.innerHTML = vSignIn(); bindSignIn(); } return; } // drawn once, so typed text is never lost
       function keepTyped() { Object.keys(dirty).forEach(function (id) { var el = document.getElementById(id); if (el && el.value !== dirty[id]) el.value = dirty[id]; }); }
       if (S.route === 'create' || !S.gid) { app.innerHTML = vCreate(); bindCreate(); bindCommon(); keepTyped(); if (focus && $('#' + focus)) $('#' + focus).focus(); return; }
-      var v = VIEWS[S.route] || (S.route.indexOf('round/') === 0 ? [vRound, function () {}] : VIEWS.home); app.innerHTML = v[0](); v[1](); bindCommon();
+      var v = VIEWS[S.route] || (S.route.indexOf('round/') === 0 ? [vRound, function () {}] : S.route.indexOf('league') === 0 && window.PMAdminLeague ? [window.PMAdminLeague.view, window.PMAdminLeague.bind] : VIEWS.home); app.innerHTML = v[0](); v[1](); bindCommon();
       keepTyped();
       if (focus) { var el = document.getElementById(focus); if (el && el !== document.activeElement) { el.focus(); try { if (selS != null) el.setSelectionRange(selS, selE); } catch (e) {} } }
     });
@@ -1076,6 +1077,7 @@
     document.querySelectorAll('[data-selev]').forEach(function (b) { b.onclick = function () { selectEvent(b.dataset.selev); }; });
   }
 
+  if (window.PMAdminLeague) window.PMAdminLeague.init({ S: S, shell: shell, render: render, go: go });
   S.route = location.hash.slice(1) || 'home';
   M.courses().then(function (l) { S.courseList = l; render(); });
   D.auth.onChange(function (u) {
