@@ -94,19 +94,6 @@
       "map": "golfbaan-spaarnwoude-map.json",
       "mapV": "faaa512a"
     },
-    "golfbaan-waterland-amsterdam": {
-      "name": "Golfbaan Waterland-Amsterdam",
-      "aliases": [
-        "Waterland",
-        "Golfbaan Waterland Amsterdam",
-        "Golf Waterland",
-        "Waterland Amsterdam"
-      ],
-      "gps": "golfbaan-waterland-amsterdam.json",
-      "v": "ea1490b8",
-      "map": "golfbaan-waterland-amsterdam-map.json",
-      "mapV": "d1bc80c4"
-    },
     "golfcentrum-de-hoge-dijk": {
       "name": "Golfcentrum De Hoge Dijk",
       "aliases": [
