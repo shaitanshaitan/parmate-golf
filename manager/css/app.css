@@ -46,6 +46,7 @@ label{font-size:13px;color:var(--muted);font-weight:500}
 .toast.err{background:var(--red)}
 .hidden{display:none!important}
 .testbar{background:#fbf3d1;color:#4a3d00;font-size:12px;padding:6px 12px;text-align:center}
+.testbar.live{background:#b3261e;color:#fff;font-weight:600}
 .av{width:34px;height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;flex:none}
 
 /* manager layout */

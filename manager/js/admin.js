@@ -1,6 +1,7 @@
 /* Parmate Scramble Manager · admin manager (screens A0-A8, version 1.1) */
 (function () {
   'use strict';
+  var TT = !!(window.PM_CONFIG && window.PM_CONFIG.testTools); // test tools only on the test project
   var D = window.PMDB, M = window.PMModel, C = window.PMCore, U = window.PMUI, SEED = window.PMSeed;
   var esc = U.esc, $ = function (s) { return document.querySelector(s); };
   var S = { user: null, groups: [], gid: null, group: null, members: [], events: [], templates: [], ev: null, entries: [], avail: [], flights: [],
@@ -157,9 +158,9 @@
       '<div class="field"><label for="cgAbout">About the group (shown to players)</label><textarea id="cgAbout" rows="2">Monthly individual tournament. Trophy for the winner.</textarea></div>' +
       '<div class="field"><label>Default format</label><div class="chips" id="cgFmt"><button class="chip on" data-v="stableford">Stableford</button><button class="chip" data-v="net">Net strokeplay</button></div></div>' +
       '<div class="row"><button class="btn" id="cgGo">Create group</button></div></div>' +
-      '<div class="note col"><b>Test project: quick start</b><span>Create The Internationals with 12 demo members and next month\'s event at step 1, so you can try every step right away. You are added as owner and as a playing member.</span>' +
+      (!TT ? '</main>' : '<div class="note col"><b>Test project: quick start</b><span>Create The Internationals with 12 demo members and next month\'s event at step 1, so you can try every step right away. You are added as owner and as a playing member.</span>' +
       '<div class="row"><div class="field"><label for="dmH">Your handicap</label><input id="dmH" value="14.5" style="width:110px"></div><div class="field"><label for="dmG">Gender</label><select id="dmG"><option value="M">Man</option><option value="F">Woman</option></select></div>' +
-      '<button class="btn gold" id="demoGo" style="align-self:flex-end">Load demo group</button></div></div></main>';
+      '<button class="btn gold" id="demoGo" style="align-self:flex-end">Load demo group</button></div></div></main>');
   }
   function bindCreate() {
     var fmt = 'stableford';
@@ -174,7 +175,7 @@
           return M.addMember(gid, { id: S.user.uid, uid: S.user.uid, name: S.user.displayName || 'Organizer', hcp: 18, gender: 'M' }).then(function () { return gid; });
         }).then(function (gid) { U.toast('Group created'); localStorage.setItem('pm_gid', gid); S.created = true; return loadGroups(); }).catch(U.fail);
     }); };
-    $('#demoGo').onclick = function () { withName(this, function () {
+    if ($('#demoGo')) $('#demoGo').onclick = function () { withName(this, function () {
       SEED.createDemo(S.user, { name: S.user.displayName, hcp: parseFloat($('#dmH').value) || 14.5, gender: $('#dmG').value })
         .then(function (gid) { U.toast('Demo group loaded'); localStorage.setItem('pm_gid', gid); S.created = true; return loadGroups(); }).catch(U.fail);
     }); };
@@ -225,7 +226,7 @@
       '<div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:46%">Member</th><th scope="col" style="width:18%">HCP</th><th scope="col" style="width:18%">Gender</th><th scope="col" style="width:18%">Account</th></tr></thead><tbody>' +
       preview.map(function (m) { return '<tr><th scope="row" style="font-weight:500">' + esc(m.name) + '</th><td>' + m.hcp + '</td><td>' + (m.gender === 'F' ? 'Woman' : 'Man') + '</td><td class="muted">' + (m.uid ? 'Parmate app' : 'demo data') + '</td></tr>'; }).join('') +
       '</tbody></table></div><a href="#members" style="display:inline-block;margin-top:12px;font-weight:500">All members (' + approved.length + ')</a>' +
-      (S.members.filter(function (m) { return m.demo && m.status === 'approved'; }).length < 12 ? '<div class="row" style="margin-top:12px"><button class="btn gold" id="demoMembers">Test: add 12 demo members</button></div>' : '') +
+      (TT && S.members.filter(function (m) { return m.demo && m.status === 'approved'; }).length < 12 ? '<div class="row" style="margin-top:12px"><button class="btn gold" id="demoMembers">Test: add 12 demo members</button></div>' : '') +
       '<p class="small muted" style="margin:12px 0 0">Members join only through the Parmate app with the group code, and you approve them. That way every member has their own account and no one is added twice. A guest who plays one event without competing: add them on the Players page of that event.</p></section>');
   }
   function bindHome() {
@@ -445,7 +446,7 @@
       (dates.length ? '<div class="scroll"><table class="t"><thead><tr><th scope="col" style="width:26%">Date</th><th scope="col" style="width:14%">Can play</th><th scope="col" style="width:38%">Of ' + approved.length + ' members</th><th scope="col" style="width:22%"><br></th></tr></thead><tbody>' + availRows + '</tbody></table></div>'
         : '<p class="muted" style="margin:0">Add dates in the calendar above.</p>') +
       '<div class="row" style="justify-content:space-between"><p class="small muted" style="margin:0">Members answer the poll in the Parmate app.</p>' +
-      '<div class="row">' + (S.members.some(function (m) { return m.demo; }) && sent ? '<button class="btn gold" id="demoPoll">Test: demo members answer</button>' : '') +
+      '<div class="row">' + (TT && S.members.some(function (m) { return m.demo; }) && sent ? '<button class="btn gold" id="demoPoll">Test: demo members answer</button>' : '') +
       '</div></div></section>';
   }
   var WA_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 21l2.1-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg>';
@@ -593,7 +594,7 @@
     }).join('') + none.map(function (m) {
       return '<tr><th scope="row" style="font-weight:500;color:var(--muted)">' + esc(m.name) + '</th><td><span class="pill grey" style="background:#fff;border:1px dashed var(--line2)">No answer</span></td><td class="muted">' + m.hcp + '</td>' + empty + '<td><button class="btn link" data-add="' + m._id + '">Add as in</button></td></tr>';
     }).join('');
-    var demoBtn = S.members.some(function (m) { return m.demo; }) && ev.status === 'open' ? '<button class="btn gold" id="demoAns">Test: demo members answer</button>' : '';
+    var demoBtn = TT && S.members.some(function (m) { return m.demo; }) && ev.status === 'open' ? '<button class="btn gold" id="demoAns">Test: demo members answer</button>' : '';
     return shell('<div class="m-head"><div><h1>Players and handicaps</h1><p class="muted" style="margin:6px 0 0">' + esc(ev.name) + ' · ' + U.fmtDate(ev.date) + ' · ' + (loopX ? loopX.holes : 9) + ' holes' + (ev.closesAt ? ' · registration closes ' + esc(ev.closesAt) : '') + '</p></div>' +
       '<div class="row">' + demoBtn + '<button class="btn ' + (locked ? 'sec' : 'gold') + '" id="lock">' + (locked ? 'Unlock handicaps' : 'Lock handicaps') + '</button></div></div>' +
       '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><div class="stat"><span class="small muted">I\'m in</span><b style="color:var(--brand)">' + (ins.length - guests.length) + '</b></div>' +
@@ -814,7 +815,7 @@
       return '<div class="stat"><div style="font-weight:600">' + esc(f.time) + ' · Flight ' + f.no + '</div><div class="small ' + (f.scorerName ? 'muted' : '') + '" style="margin:4px 0 8px;' + (f.scorerName ? '' : 'color:#6b5500') + '">' +
         (f.scorerName ? 'Scorer ' + esc(f.scorerName) : 'No scorer yet') + ' · thru ' + thru + '</div><div class="bar"><i style="width:' + Math.round(thru / lp.holes * 100) + '%"></i></div></div>';
     }).join('');
-    var anyDemo = S.flights.some(SEED.isDemoFlight);
+    var anyDemo = TT && S.flights.some(SEED.isDemoFlight);
     var rb = { ranked: C.rank(b.ranked, fmt), nines: C.rank(b.nines, fmt).map(function (r) { r.pos = null; return r; }), waiting: b.waiting };
     return shell('<div class="m-head"><div><span class="pill">LIVE</span><h1 style="margin-top:6px">' + esc(ev.name) + '</h1><p class="muted" style="margin:6px 0 0">' + formatName(ev.format) + ' · ' + lp.holes + ' holes · ' + (ev.reopenedAt ? 'reopened for corrections' : 'concludes on its own when every flight has entered its last hole') + '</p></div>' +
       '<div class="row">' + (ev.reopenedAt ? '<button class="btn" id="closeAgain">Close round</button>' : '') + '<a class="btn sec" href="#scores">Correct a score</a>' + (anyDemo ? '<button class="btn gold" id="sim3">Test: play 3 holes for demo flights</button><button class="btn gold" id="simAll">Test: finish demo flights</button>' : '') + '<button class="btn gold" id="simReal" title="Fills only the empty holes. Scores already entered stay.">Test: finish all flights</button>' + '</div></div>' +
@@ -1045,8 +1046,8 @@
       '<input id="gsCap" aria-label="Maximum Handicap Index" inputmode="decimal" value="' + esc(capOn ? g.capDefault : 36) + '" style="width:72px"' + (canEdit ? '' : ' disabled') + '></div>' +
       '<p class="small muted" style="margin:0">Players above the cap play off the cap on their own tee. Pre-filled in every new event; change it per event in the setup.</p></section>' +
       '<section class="card col"><h2>Group code</h2><div style="font:700 28px Inter,sans-serif;letter-spacing:.2em">' + esc(g.code) + '</div><p class="muted small" style="margin:0">Players enter it in the Parmate app under Menu › Tournaments.</p><a href="#home">Group code and join requests</a></section>' +
-      '<section class="card col"><h2>Privacy</h2><p class="muted" style="margin:0">Handicaps, scores and the leaderboard are visible to this group\'s approved members only. This prototype runs on a separate test project with test data.</p></section></div>' +
-      '<section class="note row" style="justify-content:space-between"><span><b>Test: start again</b><br>Make a fresh demo group. This group stays; switch between groups at the top.</span><a class="btn gold" href="#create">New demo group</a></section>');
+      '<section class="card col"><h2>Privacy</h2><p class="muted" style="margin:0">Handicaps, scores and the leaderboard are visible to this group\'s approved members only. ' + (TT ? 'This version runs on a separate test project with test data.' : 'Members can leave the group at any time; their past results stay with the season.') + '</p></section></div>' +
+      (!TT ? '' : '<section class="note row" style="justify-content:space-between"><span><b>Test: start again</b><br>Make a fresh demo group. This group stays; switch between groups at the top.</span><a class="btn gold" href="#create">New demo group</a></section>'));
   }
   /** Shrink an image to a 256 px square (centre crop) as a data URL, small enough to keep with the group. */
   function squareLogo(file) {

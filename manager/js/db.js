@@ -17,6 +17,7 @@
     if (params.get('local') === '0') sessionStorage.removeItem('pm_mode');
     if (sessionStorage.getItem('pm_mode') === 'local') MODE = 'local';
   } catch (e) { if (params.get('local') === '1') MODE = 'local'; }
+  if (window.PM_CONFIG && window.PM_CONFIG.live) MODE = 'firebase'; // demo mode never runs against the live project
 
   function slug(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
   function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }

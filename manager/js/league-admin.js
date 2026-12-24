@@ -113,8 +113,8 @@
     var demoN = members().filter(function (m) { return m.demo; }).length;
     if (lg.status === 'done') body += '<div class="ok">This League is finished. It is listed under Past events.</div>';
     else if (lg.playoffs && lg.playoffs.on === false) body += '<div class="row"><button class="btn" id="lgClose">Close the League</button><span class="small muted">Without play-offs the table decides. Members see the final table; the League moves to Past events.</span></div>';
-    body += '<div class="row"><a class="btn sec" href="#league/setup">Dates and setup</a>' + (demoN >= 6 && !AS.matches.some(function (m) { return /^demo-/.test(m._id); }) ? '<button class="btn gold" id="lgSeed">Test: fill the League with demo matches</button>' : '') +
-      (demoN < 6 ? '<span class="small muted">Add the demo members on Group home to test with a full League.</span>' : '') + '</div>';
+    body += '<div class="row"><a class="btn sec" href="#league/setup">Dates and setup</a>' + (window.PM_CONFIG.testTools && demoN >= 6 && !AS.matches.some(function (m) { return /^demo-/.test(m._id); }) ? '<button class="btn gold" id="lgSeed">Test: fill the League with demo matches</button>' : '') +
+      (window.PM_CONFIG.testTools && demoN < 6 ? '<span class="small muted">Add the demo members on Group home to test with a full League.</span>' : '') + '</div>';
     return A.shell(body);
   }
 
@@ -140,7 +140,7 @@
     if (pod.first) body += '<section class="card col"><h2>Podium</h2><div class="row"><b>1st ' + esc(pod.first.name) + '</b><span>2nd ' + esc(pod.second.name) + '</span>' + (pod.third ? '<span>3rd ' + esc(pod.third.name) + '</span>' : '') + '</div></section>';
     body += '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">' + card(by.semi1, 'Semi final 1') + card(by.semi2, 'Semi final 2') + card(by.final, 'Final') + ((lg.playoffs || {}).third !== false ? card(by.third, 'Match for 3rd place') : '') + '</div>';
     var demoKo = AS.matches.some(function (m) { return m.round && m.round !== 'league' && m.status !== 'done' && /^demo-app-/.test(m.a.uid || '') && /^demo-app-/.test(m.b.uid || ''); });
-    if (demoKo) body += '<div class="row"><button class="btn gold" id="lgPlayKo">Test: play the demo play-off matches</button><span class="small muted">Only matches between two demo members.</span></div>';
+    if (window.PM_CONFIG.testTools && demoKo) body += '<div class="row"><button class="btn gold" id="lgPlayKo">Test: play the demo play-off matches</button><span class="small muted">Only matches between two demo members.</span></div>';
     return A.shell(body);
   }
 

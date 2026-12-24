@@ -83,7 +83,10 @@
     },
     ordinal: function (n) { var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); },
     testbar: function () {
-      return '<div class="testbar">Prototype · test data only' + (window.PMDB.mode === 'local' ? ' · demo mode, this browser' : '') + '</div>';
+      var C = window.PM_CONFIG || {};
+      if (C.rehearsal) return '<div class="testbar live">Rehearsal on the LIVE database · real accounts, real data · delete the test group afterwards</div>';
+      if (C.live) return '';
+      return '<div class="testbar">Test project · test data only' + (window.PMDB.mode === 'local' ? ' · demo mode, this browser' : '') + '</div>';
     }
   };
   window.PMUI = U;
