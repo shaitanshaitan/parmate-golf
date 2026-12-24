@@ -20,3 +20,15 @@ First customer: The Internationals (monthly individual Stableford and net stroke
 - Research: the "Tournament admin research" doc
 - Screens: the "Parmate Tournaments artboards v1" design canvas
 - Old admin tool (reference only, not reused by default): `organizers/index.html`
+
+## League (match play), branch manager/matchplay (19 Dec 2026)
+
+A second competition type next to the monthly events, built from the League artboards: every member can play every
+member once or twice over a season, every match counts (win 2, tie 1, loss 0), players plan their own matches, 9 holes
+match play with handicap, and the top 4 play off after the season.
+
+- `js/matchcore.js` match play maths (strokes, holes, closeout, sudden death, table with tiebreaks). Tests: `tests/match.test.js`.
+- `js/league.js` data and actions (`groups/{gid}/leagues/{lid}/matches/{mid}`), plus TEST helpers.
+- `js/league-play.js` member screens (tab League in the group), `js/league-admin.js` manager screens (menu Match play League).
+- `css/league.css` styles; rules: the `leagues` block in `firestore.rules`.
+- Click-through: `tests/league.test.js` (Playwright, against `python3 -m http.server 8765` in `manager/`).

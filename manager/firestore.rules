@@ -1,0 +1,184 @@
+rules_version = '2';
+// Parmate Scramble Manager · Firestore rules for the TEST project "parmate-manager-test" only.
+// Paste into Firebase console › parmate-manager-test › Firestore Database › Rules › Publish.
+// Never paste these into the live project (whs-teamhcp-trg-26-app).
+//
+// Roles per group (groups/{gid}.admins[uid]): owner, organizer, helper.
+// Members: groups/{gid}/members/{uid}.status == 'approved'.
+// Players only see groups they belong to; nobody can list all groups or codes.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function groupDoc(gid) { return get(/databases/$(database)/documents/groups/$(gid)).data; }
+    function role(gid) { return groupDoc(gid).admins.get(me(), ''); }
+    function isAdmin(gid) { return signedIn() && role(gid) in ['owner', 'organizer', 'helper']; }
+    function isOrganizer(gid) { return signedIn() && role(gid) in ['owner', 'organizer']; }
+    function isOwner(gid) { return signedIn() && role(gid) == 'owner'; }
+    function memberPath(gid) { return /databases/$(database)/documents/groups/$(gid)/members/$(me()); }
+    function isMember(gid) { return signedIn() && exists(memberPath(gid)) && get(memberPath(gid)).data.status == 'approved'; }
+    function canSee(gid) { return isAdmin(gid) || isMember(gid); }
+    function eventDoc(gid, eid) { return get(/databases/$(database)/documents/groups/$(gid)/events/$(eid)).data; }
+    function flightDoc(gid, eid, fid) { return get(/databases/$(database)/documents/groups/$(gid)/events/$(eid)/flights/$(fid)).data; }
+    function inFlight(gid, eid, fid) { return me() in flightDoc(gid, eid, fid).uids; }
+    // What members may see. Same list as MEMBER_STATUSES in js/model.js: a member's query must filter on exactly these.
+    function sentToMembers(ev) { return ev.status in ['poll', 'open', 'live', 'done', 'cancelled']; }
+    // TEST ONLY: the prototype's demo members (ids start with "demo-"). Remove with its one use below before going live.
+    function isDemoMember(mid) { return mid.matches('demo-.*') && request.resource.data.demo == true; }
+    // A score can be changed, never wiped: every hole already stored must still be there after an update.
+    function keepsHoles() { return request.resource.data.get('h', {}).keys().hasAll(resource.data.get('h', {}).keys()); }
+    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // Course data: since version 1.1 the prototype reads a bundled copy of the course database (js/courses.json).
+    match /courses/{courseId} {
+      allow read: if signedIn();
+    }
+
+    // Join codes: look one up by its exact code only (no listing).
+    match /groupCodes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && getAfter(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.admins.get(me(), '') in ['owner', 'organizer'];
+      allow update: if signedIn() && isOrganizer(resource.data.groupId) && request.resource.data.groupId == resource.data.groupId;
+      allow delete: if signedIn() && isOrganizer(resource.data.groupId);
+    }
+
+    // A player's own list of groups they asked to join.
+    match /users/{uid}/{document=**} {
+      allow read, write: if signedIn() && uid == me();
+    }
+
+    match /groups/{gid} {
+      allow get: if canSee(gid) || (signedIn() && exists(memberPath(gid)) && get(memberPath(gid)).data.uid == me());
+      allow list: if signedIn() && me() in resource.data.adminUids;
+      allow create: if signedIn() && request.resource.data.ownerUid == me()
+                    && request.resource.data.admins[me()] == 'owner' && me() in request.resource.data.adminUids;
+      // Organizers edit the group profile (name, description, logo, home course, handicap cap); only the owner changes admins.
+      allow update: if isOrganizer(gid) && request.resource.data.ownerUid == resource.data.ownerUid
+                    && (isOwner(gid) || (request.resource.data.admins == resource.data.admins && request.resource.data.adminUids == resource.data.adminUids))
+                    && (request.resource.data.get('logo', null) == null || request.resource.data.logo.size() < 300000);
+      allow delete: if isOwner(gid);
+
+      match /members/{mid} {
+        allow read: if canSee(gid) || (signedIn() && mid == me());
+        // A member record is created only by the person it belongs to: a player asks to join with a valid code
+        // (status pending), or an organizer adds their own record when they create the group. Nobody adds someone else.
+        allow create: if (signedIn() && mid == me() && request.resource.data.uid == me()
+                          && request.resource.data.status == 'pending'
+                          && get(/databases/$(database)/documents/groupCodes/$(request.resource.data.code)).data.groupId == gid)
+                      || (isOrganizer(gid) && mid == me() && request.resource.data.uid == me());
+        // TEST ONLY: remove this line before going live.
+        allow create, update: if isOrganizer(gid) && isDemoMember(mid);
+        // Organizers approve, decline or remove, and change nothing else in someone's record; a member may edit only their own name, handicap and gender;
+        // a removed or declined player may ask again with a valid code (back to pending).
+        allow update: if (isOrganizer(gid) && onlyChanges(['status', 'decidedAt', 'removedAt']))
+                      || (signedIn() && mid == me() && onlyChanges(['name', 'hcp', 'gender']))
+                      || (signedIn() && mid == me() && resource.data.status in ['removed', 'declined']
+                          && request.resource.data.status == 'pending' && request.resource.data.uid == me()
+                          && get(/databases/$(database)/documents/groupCodes/$(request.resource.data.code)).data.groupId == gid);
+        allow delete: if isOrganizer(gid) || (signedIn() && mid == me());
+      }
+
+      // Event templates: organizers only.
+      match /templates/{tid} {
+        allow read, write: if isOrganizer(gid);
+      }
+
+      // League (match play over a season). Organizers set it up and can change any match (corrections, play-offs, test data).
+      match /leagues/{lid} {
+        allow read: if canSee(gid);
+        allow write: if isOrganizer(gid);
+
+        match /matches/{mid} {
+          allow read: if canSee(gid);
+          allow write: if isOrganizer(gid);
+          // A member challenges another member: always as player a, as a League match.
+          allow create: if isMember(gid) && request.resource.data.a.uid == me() && request.resource.data.a.id == me()
+                        && request.resource.data.uids[0] == me() && request.resource.data.round == 'league'
+                        && request.resource.data.status == 'challenge' && request.resource.data.by == me();
+          // The two players plan, play, confirm and ask for a correction. Who plays, the round and the corrections stay as they are.
+          allow update: if isMember(gid) && me() in resource.data.uids
+                        && onlyChanges(['status', 'by', 'turn', 'slots', 'date', 'time', 'message', 's', 'c', 'hcpA', 'hcpB', 'startedAt',
+                                        'result', 'confirmedBy', 'confirmedAt', 'correction', 'updatedAt', 'declinedAt', 'cancelledAt', 'followers'])
+                        && request.resource.data.get('fix', {}) == resource.data.get('fix', {});
+          // Any member may follow or unfollow, for themself only.
+          allow update: if isMember(gid) && onlyChanges(['followers'])
+                        && request.resource.data.get('followers', {}).diff(resource.data.get('followers', {})).affectedKeys().hasOnly([me()]);
+        }
+      }
+
+      match /events/{eid} {
+        // Drafts (status 'draft') are for admins only; members can't read them.
+        allow read: if isAdmin(gid) || (isMember(gid) && sentToMembers(resource.data));
+        allow create, delete: if isOrganizer(gid);
+        // Organizers change everything; a helper only marks results as corrected (after fixing a score).
+        allow update: if isOrganizer(gid)
+                      || (isAdmin(gid) && onlyChanges(['correctedAt']))
+                      // any member may conclude a live round once it is finished
+                      || (isMember(gid) && resource.data.status == 'live' && request.resource.data.status == 'done'
+                          && onlyChanges(['status', 'concludedAt']));
+
+        match /availability/{mid} {
+          allow read: if canSee(gid);
+          allow write: if isOrganizer(gid) || (isMember(gid) && mid == me());
+        }
+
+        match /entries/{id} {
+          allow read: if canSee(gid);
+          allow write: if isOrganizer(gid);
+          // Helpers on the day: add a guest or a late player (handicap not yet checked), move a player, take out a no show.
+          // They never check or change a handicap and never set a flight request.
+          allow create: if isAdmin(gid) && request.resource.data.checked == false && request.resource.data.get('request', null) == null;
+          allow update: if isAdmin(gid) && (onlyChanges(['flightId', 'answer'])
+                          || (resource.data.answer != 'in' && request.resource.data.answer == 'in' && request.resource.data.checked == false
+                              && request.resource.data.get('request', null) == resource.data.get('request', null)));
+          // A member answers for themself while registration is open (no flight, no handicap check by them).
+          allow create, update: if isMember(gid) && id == me() && eventDoc(gid, eid).status == 'open'
+                                && request.resource.data.uid == me()
+                                && request.resource.data.answer in ['in', 'out']
+                                && request.resource.data.flightId == null
+                                && request.resource.data.checked == false
+                                // Flight requests are made in person; only the admin notes them.
+                                && request.resource.data.get('request', null) == (resource == null ? null : resource.data.get('request', null));
+        }
+
+        match /flights/{fid} {
+          allow read: if canSee(gid);
+          allow write: if isOrganizer(gid);
+          // Helpers move players between flights, change a tee time and hand over the scorer role; drawing and publishing stay with organizers.
+          allow update: if isAdmin(gid) && onlyChanges(['entryIds', 'uids', 'time', 'customTime', 'scorerUid', 'scorerName', 'scorerAt']);
+          // A player in the flight may take on (or over) the scorer role, or finish the flight's round.
+          allow update: if isMember(gid) && inFlight(gid, eid, fid)
+                        && ((onlyChanges(['scorerUid', 'scorerName', 'scorerAt']) && request.resource.data.scorerUid == me())
+                            || (onlyChanges(['finishedAt', 'finishedBy']) && request.resource.data.finishedBy == me()));
+        }
+
+        match /scores/{entryId} {
+          allow read: if canSee(gid);
+          allow create: if isAdmin(gid);
+          allow update: if isAdmin(gid) && keepsHoles();
+          // Anyone in the flight may enter or correct scores while the round is live.
+          allow create, update: if (resource == null || keepsHoles()) && isMember(gid) && eventDoc(gid, eid).status == 'live'
+                                && inFlight(gid, eid, request.resource.data.flightId)
+                                && request.resource.data.flightId == get(/databases/$(database)/documents/groups/$(gid)/events/$(eid)/entries/$(entryId)).data.flightId;
+        }
+
+        match /pins/{hole} {
+          allow read: if canSee(gid);
+          allow write: if isAdmin(gid);
+          // A flight member may set a closer distance only.
+          allow create: if isMember(gid) && eventDoc(gid, eid).status == 'live' && inFlight(gid, eid, request.resource.data.flightId);
+          allow update: if isMember(gid) && eventDoc(gid, eid).status == 'live' && inFlight(gid, eid, request.resource.data.flightId)
+                        && request.resource.data.metres < resource.data.metres;
+        }
+
+        match /feed/{id} {
+          allow read: if canSee(gid);
+          allow create: if canSee(gid);
+          allow delete: if isAdmin(gid);
+        }
+      }
+    }
+  }
+}

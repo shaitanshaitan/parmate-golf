@@ -1,0 +1,148 @@
+{
+ "courseId": "golf-amsteldijk",
+ "name": "Golf Amsteldijk",
+ "city": "Amstelveen",
+ "country": "Netherlands",
+ "loops": [
+  {
+   "name": "9-holes",
+   "holes": 9,
+   "par": 34,
+   "parPerHole": [
+    3,
+    4,
+    5,
+    3,
+    5,
+    4,
+    3,
+    4,
+    3
+   ],
+   "indexPerHole": [
+    17,
+    1,
+    3,
+    11,
+    13,
+    7,
+    9,
+    5,
+    15
+   ],
+   "tees": [
+    {
+     "label": "Champion",
+     "rating": 33.8,
+     "slope": 125,
+     "par": 34
+    },
+    {
+     "label": "Medal",
+     "rating": 33,
+     "slope": 119,
+     "par": 34
+    },
+    {
+     "label": "Forward",
+     "rating": 31.7,
+     "slope": 112,
+     "par": 34
+    }
+   ],
+   "women": [
+    {
+     "label": "Medal",
+     "rating": 35.4,
+     "slope": 126,
+     "par": 34
+    },
+    {
+     "label": "Forward",
+     "rating": 34.2,
+     "slope": 120,
+     "par": 34
+    }
+   ]
+  },
+  {
+   "name": "18-holes",
+   "holes": 18,
+   "par": 68,
+   "parPerHole": [
+    3,
+    4,
+    5,
+    3,
+    5,
+    4,
+    3,
+    4,
+    3,
+    3,
+    4,
+    5,
+    3,
+    5,
+    4,
+    3,
+    4,
+    3
+   ],
+   "indexPerHole": [
+    17,
+    1,
+    3,
+    11,
+    13,
+    7,
+    9,
+    5,
+    15,
+    18,
+    2,
+    4,
+    12,
+    14,
+    8,
+    10,
+    6,
+    16
+   ],
+   "tees": [
+    {
+     "label": "Champion",
+     "rating": 67.5,
+     "slope": 125,
+     "par": 68
+    },
+    {
+     "label": "Medal",
+     "rating": 65.9,
+     "slope": 119,
+     "par": 68
+    },
+    {
+     "label": "Forward",
+     "rating": 63.3,
+     "slope": 112,
+     "par": 68
+    }
+   ],
+   "women": [
+    {
+     "label": "Medal",
+     "rating": 70.7,
+     "slope": 126,
+     "par": 68
+    },
+    {
+     "label": "Forward",
+     "rating": 68.3,
+     "slope": 120,
+     "par": 68
+    }
+   ]
+  }
+ ]
+}

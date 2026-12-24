@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Parmate Manager (prototype)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/league.css">
+</head>
+<body class="manager">
+<div id="app"><p style="padding:24px">Loading…</p></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script>
+  // Test project (parmate-manager-test): deploy previews and localhost. Kept inline, the same way the live player app ships its web config.
+  window.PM_FIREBASE = {
+    apiKey: "AIzaSyA9XlMLfRTmOrn0pq2T50eqEXSLA8pOdxQ",
+    authDomain: "parmate-manager-test.firebaseapp.com",
+    projectId: "parmate-manager-test",
+    storageBucket: "parmate-manager-test.firebasestorage.app",
+    messagingSenderId: "272108623366",
+    appId: "1:272108623366:web:91eb6937c661236dfb9587"
+  };
+</script>
+<script>
+  // Live project (whs-teamhcp-trg-26-app): used only on organizations.parmate.golf, or on a deploy preview with ?db=live (rehearsal).
+  window.PM_FIREBASE_LIVE = {
+    apiKey: "AIzaSyDdC1Byy8mzzIcYIlVChNW7qJDm27zNlmg",
+    authDomain: "whs-teamhcp-trg-26-app.firebaseapp.com",
+    projectId: "whs-teamhcp-trg-26-app",
+    storageBucket: "whs-teamhcp-trg-26-app.firebasestorage.app",
+    messagingSenderId: "574211331492",
+    appId: "1:574211331492:web:1536d72cf2a8d9ee941d31"
+  };
+</script>
+<script src="js/config.js"></script>
+<script src="js/core.js"></script>
+<script src="js/db.js"></script>
+<script src="js/model.js"></script>
+<script src="js/matchcore.js"></script>
+<script src="js/league.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/league-admin.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>
