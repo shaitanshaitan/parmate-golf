@@ -7229,6 +7229,18 @@ async function onSignedIn(user) {
       setTimeout(openJoinMatch, 300);
     }
   } catch(e){}
+  // Tournaments invitation (?event=<group>.<event>, stashed before sign in, 10 min): open that event.
+  // Does nothing without such a link; an error here never stops sign in.
+  try {
+    var ev = new URLSearchParams(window.location.search).get('event');
+    if (!ev) { var rawEv = localStorage.getItem('pmPendingEvent'); if (rawEv) { var oe = JSON.parse(rawEv); if (oe && oe.link && (Date.now() - oe.ts) < 600000) ev = oe.link; } }
+    localStorage.removeItem('pmPendingEvent');
+    var mEv = ev && /^([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(ev);
+    if (mEv && typeof openTournaments === 'function') {
+      try { history.replaceState({}, '', window.location.pathname); } catch(_){}
+      setTimeout(function(){ openTournaments({ gid: mEv[1], eid: mEv[2] }); }, 300);
+    }
+  } catch(e){}
 }
 
 function onSignedOut() {
@@ -7242,6 +7254,7 @@ function onSignedOut() {
   stopBuddyRequestListener();
   stopNotifListener();
   if (typeof stopM1LiveListener === 'function') stopM1LiveListener();   // v26
+  if (typeof stopTournaments === 'function') stopTournaments();         // Tournaments: no group data left after sign out
   if(typeof stopThreadsBellListener==='function') stopThreadsBellListener();
   document.getElementById('appContent').classList.remove('unlocked');
   document.getElementById('bottomTabs').classList.remove('visible');

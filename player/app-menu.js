@@ -89,8 +89,50 @@ function renderMenu(ov){
     editCoursesItem.style.display = isPro ? 'flex' : 'none';
     editCoursesItem.onclick = function(){ openEditCourses(); };
   }
+  // Tournaments: wired by ID and skipped in the position count, like Edit Courses
+  var tmItem = ov.querySelector('#menuItemTournaments');
+  if (tmItem) tmItem.onclick = function(){ closeMenu(); openTournaments(); };
   var targets=['profile','editprofile','settings','legal','buddies','messages','join','faq'];
-  ov.querySelectorAll('.menu-item:not(#menuItemEditCourses)').forEach(function(it,idx){ it.onclick=function(){ go(targets[idx]); }; });
+  ov.querySelectorAll('.menu-item:not(#menuItemEditCourses):not(#menuItemTournaments)').forEach(function(it,idx){ it.onclick=function(){ go(targets[idx]); }; });
 }
 
 
+
+
+// ── Tournaments (groups and monthly events) ─────────────────────────────────
+// The module (app-tournaments.js + .css, generated from manager/) loads only the first time a player opens it,
+// so players who never use Tournaments load nothing extra and read no group data.
+var _tmLoading = null;
+function loadTournaments(){
+  if (window.PMTournaments) return Promise.resolve();
+  if (_tmLoading) return _tmLoading;
+  var V = '20261224a';
+  _tmLoading = new Promise(function(resolve, reject){
+    var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'app-tournaments.css?v=' + V; document.head.appendChild(css);
+    window.PM_COURSES_URL = 'tournament-courses.json?v=' + V;
+    var s = document.createElement('script'); s.src = 'app-tournaments.js?v=' + V;
+    s.onload = function(){ resolve(); };
+    s.onerror = function(){ _tmLoading = null; reject(new Error('Tournaments could not load. Check your connection and try again.')); };
+    document.body.appendChild(s);
+  });
+  return _tmLoading;
+}
+/** Open Tournaments; link = {gid, eid} from an invitation, or nothing for the group list. */
+function openTournaments(link){
+  var root = document.getElementById('tmRoot'); if (!root) return;
+  if (!window.PMTournaments) {
+    window.PM_HOST = {
+      root: function(){ return root; },
+      scroller: function(){ return root; },
+      link: link || null,
+      leave: function(){ if (typeof screenBack === 'function') screenBack(); else showScreen('home'); }
+    };
+    root.innerHTML = '<p style="padding:24px;color:#555">Loading\u2026</p>';
+  }
+  showScreen('tournaments');
+  try { history.replaceState({ screen: 'tournaments', tm: link ? 'ev/' + link.gid + '/' + link.eid : 't' }, ''); } catch(e){}
+  var first = !window.PMTournaments;   // the first load starts on its own, with PM_HOST.link
+  loadTournaments().then(function(){ if (!first) window.PMTournaments.open(link || null); })
+    .catch(function(e){ root.innerHTML = ''; if (typeof showToast === 'function') showToast(e.message, 'error'); });
+}
+function stopTournaments(){ if (window.PMTournaments) { try { window.PMTournaments.stop(); } catch(e){} } }
