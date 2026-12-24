@@ -106,7 +106,7 @@ var _tmLoading = null;
 function loadTournaments(){
   if (window.PMTournaments) return Promise.resolve();
   if (_tmLoading) return _tmLoading;
-  var V = '20261224a';
+  var V = '20261224b';
   _tmLoading = new Promise(function(resolve, reject){
     var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'app-tournaments.css?v=' + V; document.head.appendChild(css);
     window.PM_COURSES_URL = 'tournament-courses.json?v=' + V;
