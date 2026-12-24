@@ -7,6 +7,7 @@ rules_version = '2';
 // Changed (v33, 21 Oct 2026): public_profiles may never contain an email address;
 //   new email_index/{hash} — find a player by their FULL email address without exposing it.
 // Added (24 Dec 2026): Parmate Tournaments, groups/{gid}/... and groupCodes/{code} (block at the end).
+// Changed (24 Dec 2026, manager release): helpers limited to the day itself (entries, flights, correctedAt).
 // Everything else unchanged from your tightened ruleset.
 // Test in the Rules Playground before Publish.
 // ─────────────────────────────────────────────────────────────────────────
@@ -288,7 +289,9 @@ service cloud.firestore {
         // Drafts (status 'draft') are for admins only; members can't read them.
         allow read: if grpAdmin(gid) || (grpMember(gid) && tmSentToMembers(resource.data));
         allow create, delete: if grpOrganizer(gid);
-        allow update: if grpAdmin(gid)
+        // Organizers change everything; a helper only marks results as corrected (after fixing a score).
+        allow update: if grpOrganizer(gid)
+                      || (grpAdmin(gid) && tmOnlyChanges(['correctedAt']))
                       // any member may conclude a live round once it is finished
                       || (grpMember(gid) && resource.data.status == 'live' && request.resource.data.status == 'done'
                           && tmOnlyChanges(['status', 'concludedAt']));
@@ -300,7 +303,13 @@ service cloud.firestore {
 
         match /entries/{id} {
           allow read: if grpCanSee(gid);
-          allow write: if grpAdmin(gid);
+          allow write: if grpOrganizer(gid);
+          // Helpers on the day: add a guest or a late player (handicap not yet checked), move a player, take out a no show.
+          // They never check or change a handicap and never set a flight request.
+          allow create: if grpAdmin(gid) && request.resource.data.checked == false && request.resource.data.get('request', null) == null;
+          allow update: if grpAdmin(gid) && (tmOnlyChanges(['flightId', 'answer'])
+                          || (resource.data.answer != 'in' && request.resource.data.answer == 'in' && request.resource.data.checked == false
+                              && request.resource.data.get('request', null) == resource.data.get('request', null)));
           // A member answers for themself while registration is open (no flight, no handicap check by them).
           allow create, update: if grpMember(gid) && id == tmMe() && tmEventDoc(gid, eid).status == 'open'
                                 && request.resource.data.uid == tmMe()
@@ -313,7 +322,9 @@ service cloud.firestore {
 
         match /flights/{fid} {
           allow read: if grpCanSee(gid);
-          allow write: if grpAdmin(gid);
+          allow write: if grpOrganizer(gid);
+          // Helpers move players between flights, change a tee time and hand over the scorer role; drawing and publishing stay with organizers.
+          allow update: if grpAdmin(gid) && tmOnlyChanges(['entryIds', 'uids', 'time', 'customTime', 'scorerUid', 'scorerName', 'scorerAt']);
           // A player in the flight may take on (or over) the scorer role, or finish the flight's round.
           allow update: if grpMember(gid) && tmInFlight(gid, eid, fid)
                         && ((tmOnlyChanges(['scorerUid', 'scorerName', 'scorerAt']) && request.resource.data.scorerUid == tmMe())

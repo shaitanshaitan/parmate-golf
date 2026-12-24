@@ -260,6 +260,17 @@
         });
       });
     },
+    /** The organizer or a helper corrects a wrong closest to the pin (any distance, or no winner). The old entry is kept in fix. */
+    correctPin: function (gid, ev, hole, pin, user) {
+      var p = E(gid, ev._id) + '/pins/' + hole;
+      if (pin && /^guest-/.test(pin.entryId || '')) return Promise.reject(new Error('Guests do not play for closest to the pin'));
+      return D.get(p).then(function (cur) {
+        var fix = { by: (user && user.displayName) || 'Organizer', byUid: (user && user.uid) || null, at: D.now(), old: cur ? { name: cur.name || null, metres: cur.metres == null ? null : cur.metres } : null };
+        var ops = [pin ? { type: 'set', path: p, data: Object.assign({ at: (cur && cur.at) || D.now() }, pin, { fix: fix }) } : { type: 'delete', path: p }];
+        if (ev.status === 'done') ops.push({ type: 'update', path: E(gid, ev._id), data: { correctedAt: D.now() } });
+        return D.batch(ops);
+      });
+    },
     feed: function (gid, eid, type, text) { return D.add(E(gid, eid) + '/feed', { type: type, text: text, at: D.now(), by: (D.auth.current() || {}).uid || null }); },
     /** "2.5", "2,5", "2,45 m" → 2.5 / 2.45 (metres, at most two decimals); anything unclear → null, never a guess. */
     parseMetres: function (t) {

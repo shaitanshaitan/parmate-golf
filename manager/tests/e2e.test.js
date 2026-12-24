@@ -196,6 +196,11 @@ function png() {
   await A.click('a[href="#results"]'); await A.waitForSelector('#share');
   const res = await text(A);
   ok(/9 holes \(not ranked\)/.test(res) && /Sanne P\./.test(res.split('9 holes (not ranked)')[1] || ''), 'results list Sanne under 9 holes (not ranked)');
+  // the organizer corrects a closest to the pin (decision: wrong pins can be fixed after the round)
+  await A.waitForSelector('[data-pinfix]'); await A.click('[data-pinfix]'); await A.waitForSelector('#pfSave');
+  await A.selectOption('#pfWho', { label: 'Robbie B.' }); await A.fill('#pfM', '0,8'); await A.click('#pfSave');
+  await A.waitForFunction(() => /Robbie B\.[^]*corrected[^]*0\.8 m/.test(document.body.innerText));
+  ok(true, 'organizer corrects closest to the pin: Robbie B. 0.8 m, marked corrected');
   const winner = await A.textContent('.grid .card div:nth-child(2)');
   ok(winner && !/Guest|Sanne/.test(winner), 'winner is a ranked 18-hole player: ' + winner.trim());
   ok(/Hole 10 · Sanne P\./.test(res), 'Sanne can win closest to the pin on hole 10');

@@ -17,6 +17,8 @@ ok(eq(r.results, ['a', 'b', 'H', 'b', 'a', 'H', 'a', 'b', 'a']), 'hole by hole o
 ok(r.out.done && r.out.winner === 'a' && r.out.text === '1 up', 'Joost wins 1 up');
 ok(eq(MC.points({ result: { winner: 'a' } }), { a: 2, b: 0 }) && eq(MC.points({ result: { winner: 'H' } }), { a: 1, b: 1 }), 'win 2, tie 1, loss 0');
 
+const r75 = MC.calc(m, lp, { cap: 36, allowance: 0.75 }), r50 = MC.calc(m, lp, { cap: 36, allowance: 0.5 });
+ok(Math.abs(r50.a.ph - 3) <= 1 && Math.abs(r50.b.ph - 5) <= 1 && r50.strokes.diff < r75.strokes.diff + 1 && r50.strokes.diff <= 3 && r50.strokes.diff >= 1, '50% allowance: about half the playing handicaps (' + r50.a.ph + ' and ' + r50.b.ph + '), difference ' + r50.strokes.diff);
 const early = { a: { id: 'x', hcp: 5, gender: 'M' }, b: { id: 'y', hcp: 5, gender: 'M' }, s: { 1: { a: 2, b: 4 }, 2: { a: 3, b: 5 }, 3: { a: 4, b: 6 }, 4: { a: 2, b: 4 }, 5: { a: 4, b: 6 } } };
 r = MC.calc(early, lp, {});
 ok(r.out.text === '5 & 4' && r.lastHole === 5, 'the match stops as soon as it is decided: 5 & 4');

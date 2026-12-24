@@ -109,6 +109,16 @@
   /** With a Match play League picked, its own pages take the place of the monthly event pages. */
   var NAV_LG = [['home', 'Group home'], ['event', 'Event: dates and setup'], ['league', 'League table and matches'], ['league/playoffs', 'Play-offs'],
     ['past', 'Past events'], ['season', 'Season statistics'], ['settings', 'Group settings']];
+  /** A helper works on the day itself (decision 23 Dec 2026): scores, pins, moving players, tee times, a guest or late player. */
+  function isHelper() { return !!(S.group && S.user && S.group.admins && S.group.admins[S.user.uid] === 'helper'); }
+  var HELPER_HIDE = '#fDraw, #fPub, #fUnpub, #lock, #reopen, #closeAgain, #rqGo, [data-unreq], [data-chk], [data-approve], [data-decline], [data-remove], [data-new], a[href="#event/new"], #sim3, #simAll, #simReal';
+  var HELPER_LOCK = '[data-hcp], [data-tee], #fSize, #flFirst, #flGap, #rqWho, #rqWhat';
+  function helperTrim(root) {
+    root.querySelectorAll(HELPER_HIDE).forEach(function (el) { el.remove(); });
+    root.querySelectorAll(HELPER_LOCK).forEach(function (el) { el.disabled = true; });
+    var main = root.querySelector('.m-main');
+    if (main && !main.querySelector('.helper-note')) main.insertAdjacentHTML('afterbegin', '<div class="note helper-note">You are a helper in this group. On the day you can correct scores and closest to the pin, move players, change tee times and add a guest or a late player. Organizers do the rest.</div>');
+  }
   function navOn(key) { return S.route === key || (key === 'league' && S.route.indexOf('league/m/') === 0) || (key === 'event' && (S.route.indexOf('event') === 0 || S.route === 'league/setup' || S.route === 'league/new')) || (key === 'home' && S.route === 'members') || ((S.route === 'scores' || S.route.indexOf('round/') === 0) && S.ev && key === (S.ev.status === 'done' ? 'results' : 'live')); }
 
   function shell(inner) {
@@ -120,7 +130,7 @@
       '<a href="../play/' + location.search + '" style="color:#fff">Player page</a>' +
       '<button class="btn sec" id="signOut" style="min-height:34px;padding:6px 12px">Sign out</button></div></header>' +
       '<div class="m-wrap"><nav class="m-nav" aria-label="Manager">' +
-      (lgMode() ? NAV_LG : NAV).map(function (n) { return '<a href="#' + n[0] + '" class="' + (navOn(n[0]) ? 'on' : '') + '"' + (n[0] === 'event' ? ' data-choose="all"' : '') + '>' + n[1] + '</a>'; }).join('') +
+      (lgMode() ? NAV_LG : NAV).filter(function (n) { return !(isHelper() && n[0] === 'event'); }).map(function (n) { return '<a href="#' + n[0] + '" class="' + (navOn(n[0]) ? 'on' : '') + '"' + (n[0] === 'event' ? ' data-choose="all"' : '') + '>' + n[1] + '</a>'; }).join('') +
       '</nav><main class="m-main">' + (EVENT_ROUTES.test(S.route) ? eventBar() : '') + inner + '</main></div>' + (S.choose ? chooser() : '');
   }
 
@@ -803,7 +813,15 @@
   function sideGames(b) {
     var ev = S.ev, nineOf = {}; b.all.forEach(function (r) { nineOf[r.id] = r.nine; });
     var pins = (ev.ctpHoles || []).map(function (h) { var p = S.pins.filter(function (x) { return String(x._id) === String(h); })[0];
-      return '<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span>Hole ' + h + (p ? ' · ' + esc(p.name) + (nineOf[p.entryId] ? ' <span class="small" style="color:var(--goldink)">9 holes</span>' : '') : '') + '</span><b>' + (p ? p.metres + ' m' : '<span class="muted" style="font-weight:400">no one yet</span>') + '</b></div>'; }).join('');
+      var row = '<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span>Hole ' + h + (p ? ' · ' + esc(p.name) + (nineOf[p.entryId] ? ' <span class="small" style="color:var(--goldink)">9 holes</span>' : '') + (p.fix ? ' <span class="small muted">✎ corrected</span>' : '') : '') + '</span>' +
+        '<span class="row" style="gap:10px"><b>' + (p ? p.metres + ' m' : '<span class="muted" style="font-weight:400">no one yet</span>') + '</b>' + (S.pinFix === h ? '' : '<button class="btn link small" data-pinfix="' + h + '">Correct</button>') + '</span></div>';
+      if (S.pinFix !== h) return row;
+      var who = S.entries.filter(function (e) { return e.answer === 'in' && !e.guest; }).sort(function (x, y) { return x.name < y.name ? -1 : 1; });
+      return row + '<div class="col" style="gap:8px;padding:8px 0 12px"><div class="row" style="gap:8px">' +
+        '<select id="pfWho" aria-label="Player closest on hole ' + h + '">' + who.map(function (e) { return '<option value="' + e._id + '"' + (p && p.entryId === e._id ? ' selected' : '') + '>' + esc(e.name) + '</option>'; }).join('') + '</select>' +
+        '<input id="pfM" inputmode="decimal" aria-label="Distance in metres" placeholder="metres" style="width:96px" value="' + (p ? p.metres : '') + '">' +
+        '<button class="btn" id="pfSave">Save</button>' + (p ? '<button class="btn danger" id="pfClear">No winner</button>' : '') + '<button class="btn sec" id="pfCancel">Cancel</button></div>' +
+        '<span class="small muted">The correction is kept with the old entry and shows as corrected.</span></div>'; }).join('');
     var birdies = []; b.all.forEach(function (r) { if (!r.guest) r.totals.birdies.forEach(function (h) { birdies.push(esc(r.name) + ' · hole ' + h + (r.nine ? ' <span class="small" style="color:var(--goldink)">9 holes</span>' : '')); }); });
     return '<section class="card col"><h3>Closest to the pin</h3>' + (pins || '<span class="muted small">No pin holes in this event</span>') + '</section><section class="card col"><h3>Birdies</h3>' + (birdies.length ? birdies.map(function (x) { return '<div>' + x + '</div>'; }).join('') : '<span class="muted small">None yet</span>') + '</section>';
   }
@@ -1099,17 +1117,31 @@
     requestAnimationFrame(function () {
       pendingRender = false; if (pressed()) return;
       if (editing && editing.isConnected && document.activeElement === editing && S.route === lastRoute) { lateEdit = true; return; }
-      if (S.route !== lastRoute) { cleanAll(); lastRoute = S.route; S.fix = null; S.choose = null; }
+      if (S.route !== lastRoute) { cleanAll(); lastRoute = S.route; S.fix = null; S.choose = null; S.pinFix = null; }
       var app = $('#app'), act = document.activeElement, focus = act && act.id, selS = act && act.selectionStart, selE = act && act.selectionEnd;
       if (!S.user) { if (!$('#lgo, #eGo')) { app.innerHTML = vSignIn(); bindSignIn(); } return; } // drawn once, so typed text is never lost
       function keepTyped() { Object.keys(dirty).forEach(function (id) { var el = document.getElementById(id); if (el && el.value !== dirty[id]) el.value = dirty[id]; }); }
       if (S.route === 'create' || !S.gid) { app.innerHTML = vCreate(); bindCreate(); bindCommon(); keepTyped(); if (focus && $('#' + focus)) $('#' + focus).focus(); return; }
-      var v = VIEWS[S.route] || (S.route.indexOf('round/') === 0 ? [vRound, function () {}] : S.route.indexOf('league') === 0 && window.PMAdminLeague ? [window.PMAdminLeague.view, window.PMAdminLeague.bind] : VIEWS.home); app.innerHTML = v[0](); v[1](); bindCommon();
+      if (isHelper() && (/^event/.test(S.route) || S.route === 'league/setup' || S.route === 'league/new')) { go('live'); return; }
+      var v = VIEWS[S.route] || (S.route.indexOf('round/') === 0 ? [vRound, function () {}] : S.route.indexOf('league') === 0 && window.PMAdminLeague ? [window.PMAdminLeague.view, window.PMAdminLeague.bind] : VIEWS.home); app.innerHTML = v[0](); v[1](); bindCommon(); if (isHelper()) helperTrim(app);
       keepTyped();
       if (focus) { var el = document.getElementById(focus); if (el && el !== document.activeElement) { el.focus(); try { if (selS != null) el.setSelectionRange(selS, selE); } catch (e) {} } }
     });
   }
+  function bindPinFix() {
+    document.querySelectorAll('[data-pinfix]').forEach(function (b) { b.onclick = function () { S.pinFix = +b.dataset.pinfix; render(); }; });
+    if (!$('#pfSave')) return;
+    var hole = S.pinFix, done = function () { S.pinFix = null; render(); };
+    $('#pfCancel').onclick = done;
+    $('#pfSave').onclick = function () {
+      var m = parseFloat($('#pfM').value.replace(',', '.')), e = S.entries.filter(function (x) { return x._id === $('#pfWho').value; })[0];
+      if (!e || isNaN(m) || m < 0) return U.toast('Choose a player and fill in the distance', true);
+      M.correctPin(S.gid, S.ev, hole, { entryId: e._id, name: e.name, flightId: e.flightId || null, metres: Math.round(m * 100) / 100 }, S.user).then(function () { U.toast('Closest to the pin corrected'); done(); }).catch(U.fail);
+    };
+    if ($('#pfClear')) $('#pfClear').onclick = function () { M.correctPin(S.gid, S.ev, hole, null, S.user).then(function () { U.toast('Closest to the pin cleared'); done(); }).catch(U.fail); };
+  }
   function bindCommon() {
+    bindPinFix();
     if ($('#signOut')) $('#signOut').onclick = function () { D.auth.signOut(); };
     if ($('#grpSel')) $('#grpSel').onchange = function () { openGroup(this.value); };
     if ($('#evSel')) $('#evSel').onchange = function () {
