@@ -168,6 +168,16 @@
     },
     /** A draft (never sent) can simply be deleted. */
     deleteDraft: function (gid, eid) { return D.del(E(gid, eid)); },
+    /** Delete an event with everything in it (dates, registrations, flights, scores, pins, messages). Organizers only; can't be undone. */
+    deleteEvent: function (gid, eid) {
+      var subs = ['availability', 'entries', 'flights', 'scores', 'pins', 'feed'];
+      return Promise.all(subs.map(function (c) { return D.list(E(gid, eid) + '/' + c).then(function (l) { return l.map(function (d) { return E(gid, eid) + '/' + c + '/' + d._id; }); }); }))
+        .then(function (lists) {
+          var paths = [].concat.apply([], lists), chunks = [];
+          for (var i = 0; i < paths.length; i += 400) chunks.push(paths.slice(i, i + 400)); // a batch holds at most 500 writes
+          return chunks.reduce(function (p, ch) { return p.then(function () { return D.batch(ch.map(function (x) { return { type: 'delete', path: x }; })); }); }, Promise.resolve());
+        }).then(function () { return D.del(E(gid, eid)); });
+    },
     /** Cancel an event members already know about (date poll or registration). Answers stay with it; members get a message. */
     cancelEvent: function (gid, eid, ev) {
       return D.update(E(gid, eid), { status: 'cancelled', cancelledAt: D.now(), statusBefore: ev.status })

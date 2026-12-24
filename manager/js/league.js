@@ -39,6 +39,14 @@
     watchMatches: function (gid, lid, cb) { return D.watchCol(L(gid, lid) + '/matches', cb); },
     createLeague: function (gid, data) { var lid = D.newId(); return D.set(L(gid, lid), Object.assign({ createdAt: D.now() }, data)).then(function () { return lid; }); },
     updateLeague: function (gid, lid, patch) { return D.update(L(gid, lid), patch); },
+    /** Delete a League with all its matches. Organizers only; can't be undone. */
+    deleteLeague: function (gid, lid) {
+      return D.list(L(gid, lid) + '/matches').then(function (l) {
+        var ops = l.map(function (m) { return { type: 'delete', path: MT(gid, lid, m._id) }; }), chunks = [];
+        for (var i = 0; i < ops.length; i += 400) chunks.push(ops.slice(i, i + 400));
+        return chunks.reduce(function (p, ch) { return p.then(function () { return D.batch(ch); }); }, Promise.resolve());
+      }).then(function () { return D.del(L(gid, lid)); });
+    },
     /** The 9 (or 18) hole loop a League match plays on its course. */
     loopFor: function (course, lg) { return M.loopOf(course, { holes: (lg && lg.holes) || 9 }); },
 

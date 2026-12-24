@@ -131,7 +131,7 @@
       '<button class="btn sec" id="signOut" style="min-height:34px;padding:6px 12px">Sign out</button></div></header>' +
       '<div class="m-wrap"><nav class="m-nav" aria-label="Manager">' +
       (lgMode() ? NAV_LG : NAV).filter(function (n) { return !(isHelper() && n[0] === 'event'); }).map(function (n) { return '<a href="#' + n[0] + '" class="' + (navOn(n[0]) ? 'on' : '') + '"' + (n[0] === 'event' ? ' data-choose="all"' : '') + '>' + n[1] + '</a>'; }).join('') +
-      '</nav><main class="m-main">' + (EVENT_ROUTES.test(S.route) ? eventBar() : '') + inner + '</main></div>' + (S.choose ? chooser() : '');
+      '</nav><main class="m-main">' + (EVENT_ROUTES.test(S.route) ? eventBar() : '') + inner + '</main></div>' + (S.choose ? chooser() : '') + deleteDialog();
   }
 
   /* ───────── A0 sign in, A0b create ───────── */
@@ -192,6 +192,51 @@
   }
 
   /* ───────── A1 group home, A1b all members ───────── */
+  /** Every event that is not finished: monthly events and Leagues, each with Open and Delete (organizers). */
+  function currentEvents() {
+    var evs = S.events.filter(function (e) { return ['draft', 'poll', 'open', 'live'].indexOf(e.status) >= 0; });
+    var lgs = LGA() ? (LGA().state.leagues || []).filter(function (l) { return l.status !== 'done'; }) : [];
+    if (!evs.length && !lgs.length) return '';
+    var canDel = S.group && S.group.admins && ['owner', 'organizer'].indexOf(S.group.admins[S.user.uid]) >= 0;
+    function row(kind, id, name, label, active) {
+      return '<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:10px"><span><b style="font-weight:500">' + esc(name) + '</b> <span class="pill ' + (active ? 'gold' : 'grey') + '">' + label + '</span></span>' +
+        '<span class="row" style="gap:8px"><button class="btn sec" ' + (kind === 'e' ? 'data-selev="' + id + '"' : 'data-lgopen="' + id + '"') + '>Open</button>' +
+        (canDel ? '<button class="btn danger" data-delev="' + kind + ':' + id + '">Delete</button>' : '') + '</span></div>';
+    }
+    return '<section class="card col"><h2>Current events</h2>' +
+      evs.map(function (e) { return row('e', e._id, e.name, STATUS_LABEL[e.status], e.status !== 'draft'); }).join('') +
+      lgs.map(function (l) { return row('l', l._id, l.name || 'Match play League', l.status === 'playoffs' ? 'League play-offs' : 'League running', true); }).join('') + '</section>';
+  }
+  /** Delete with a check. An event members can already see (date poll, registration, live) or a running League gets the red warning. */
+  function deleteDialog() {
+    var d = S.delAsk; if (!d) return '';
+    return '<div class="sheet-bg" id="delBg" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px">' +
+      '<div class="card col" role="alertdialog" aria-modal="true" aria-labelledby="delT" style="max-width:440px;width:100%;' + (d.active ? 'border:2px solid var(--red)' : '') + '">' +
+      (d.active ? '<h2 id="delT" style="color:var(--red)">You are about to delete an active event</h2><p style="margin:0">Are you sure you want to delete <b>' + esc(d.name) + '</b>?</p>' +
+        '<p class="small muted" style="margin:0">Members can already see it. ' + (d.kind === 'l' ? 'All League matches, results and the table' : 'Its dates, registrations, flights and scores') + ' are deleted for everyone. This can\'t be undone.</p>'
+        : '<h2 id="delT">Delete ' + esc(d.name) + '?</h2><p class="small muted" style="margin:0">It is a draft: members haven\'t seen it. This can\'t be undone.</p>') +
+      '<div class="row" style="justify-content:flex-end;gap:8px"><button class="btn sec" id="delNo">Keep event</button><button class="btn danger" id="delYes">Delete event</button></div></div></div>';
+  }
+  function bindDelete() {
+    document.querySelectorAll('[data-delev]').forEach(function (b) { b.onclick = function () {
+      var p = b.dataset.delev.split(':'), kind = p[0], id = p[1], name, active;
+      if (kind === 'e') { var e = S.events.filter(function (x) { return x._id === id; })[0]; if (!e) return; name = e.name; active = e.status !== 'draft'; }
+      else { var l = (LGA().state.leagues || []).filter(function (x) { return x._id === id; })[0]; if (!l) return; name = l.name || 'Match play League'; active = true; }
+      S.delAsk = { kind: kind, id: id, name: name, active: active }; render();
+    }; });
+    if (!$('#delYes')) return;
+    var close = function () { S.delAsk = null; render(); };
+    $('#delNo').onclick = close;
+    $('#delBg').onclick = function (e) { if (e.target.id === 'delBg') close(); };
+    $('#delYes').onclick = function () {
+      var d = S.delAsk; this.disabled = true;
+      (d.kind === 'e' ? M.deleteEvent(S.gid, d.id) : window.PMLeague.deleteLeague(S.gid, d.id)).then(function () {
+        if (d.kind === 'e' && S.ev && S.ev._id === d.id) { S.ev = null; S.pickEid = null; }
+        if (d.kind === 'l' && LGA().state.lg && LGA().state.lg._id === d.id) LGA().select(null);
+        S.delAsk = null; U.toast(d.name + ' deleted'); render();
+      }).catch(function (e) { S.delAsk = null; U.fail(e); render(); });
+    };
+  }
   function leagueCard() {
     var lg = LGA() && LGA().current(); if (!lg || lg.status === 'done') return '';
     var ms = LGA().state.matches, played = ms.filter(function (m) { return m.status === 'done'; }).length, live = ms.filter(function (m) { return m.status === 'live'; }).length;
@@ -226,7 +271,7 @@
       '<div><h1>' + esc(g.name) + '</h1><p class="muted" style="margin:6px 0 0">' + esc(g.courseName) + ' · ' + approved.length + ' members</p></div></div>' +
       '<div class="card row" style="padding:10px 14px"><div><div class="small muted">Group code</div><div style="font:700 22px Inter,sans-serif;letter-spacing:.18em">' + esc(g.code) + '</div></div>' +
       '<button class="btn sec" id="newCode">New code</button><button class="btn sec" id="copyMsg">Copy invite</button></div></div>' +
-      '<div class="grid"><section class="card col">' + evCard + '</section>' + leagueCard() +
+      '<div class="grid"><section class="card col">' + evCard + '</section>' + leagueCard() + currentEvents() +
       '<section class="card col"><div class="row" style="justify-content:space-between"><h2>Join requests</h2><span class="pill dark">' + pending.length + '</span></div>' +
       (pending.length ? pending.map(function (m) {
         return '<div class="row" style="border-top:1px solid var(--line);padding-top:10px">' + U.av(m.name) + '<div style="flex:1;min-width:120px"><b style="font-weight:500">' + esc(m.name) + '</b><div class="small muted">HCP ' + m.hcp + ' · ' + (m.gender === 'F' ? 'woman' : 'man') + '</div></div>' +
@@ -1121,7 +1166,7 @@
     requestAnimationFrame(function () {
       pendingRender = false; if (pressed()) return;
       if (editing && editing.isConnected && document.activeElement === editing && S.route === lastRoute) { lateEdit = true; return; }
-      if (S.route !== lastRoute) { cleanAll(); lastRoute = S.route; S.fix = null; S.choose = null; S.pinFix = null; }
+      if (S.route !== lastRoute) { cleanAll(); lastRoute = S.route; S.fix = null; S.choose = null; S.pinFix = null; S.delAsk = null; }
       var app = $('#app'), act = document.activeElement, focus = act && act.id, selS = act && act.selectionStart, selE = act && act.selectionEnd;
       if (!S.user) { if (!$('#lgo, #eGo')) { app.innerHTML = vSignIn(); bindSignIn(); } return; } // drawn once, so typed text is never lost
       function keepTyped() { Object.keys(dirty).forEach(function (id) { var el = document.getElementById(id); if (el && el.value !== dirty[id]) el.value = dirty[id]; }); }
@@ -1145,7 +1190,7 @@
     if ($('#pfClear')) $('#pfClear').onclick = function () { M.correctPin(S.gid, S.ev, hole, null, S.user).then(function () { U.toast('Closest to the pin cleared'); done(); }).catch(U.fail); };
   }
   function bindCommon() {
-    bindPinFix();
+    bindPinFix(); bindDelete();
     if ($('#signOut')) $('#signOut').onclick = function () { D.auth.signOut(); };
     if ($('#grpSel')) $('#grpSel').onchange = function () { openGroup(this.value); };
     if ($('#evSel')) $('#evSel').onchange = function () {
