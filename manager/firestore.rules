@@ -156,6 +156,8 @@ service cloud.firestore {
 
         match /scores/{entryId} {
           allow read: if canSee(gid);
+          // Only when an organizer deletes the whole event.
+          allow delete: if isOrganizer(gid);
           allow create: if isAdmin(gid);
           allow update: if isAdmin(gid) && keepsHoles();
           // Anyone in the flight may enter or correct scores while the round is live.
