@@ -127,7 +127,7 @@
       '<div class="row" style="gap:14px;font-size:14px">' +
       (S.groups.length > 1 ? '<select id="grpSel" aria-label="Group">' + S.groups.map(function (x) { return '<option value="' + x._id + '"' + (x._id === S.gid ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>'
         : (g ? '<span style="border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:6px 12px">' + esc(g.name) + '</span>' : '')) +
-      '<a href="../play/' + location.search + '" style="color:#fff">Player page</a>' +
+      (window.PM_CONFIG.live ? '<a href="https://play.parmate.golf/" target="_blank" rel="noopener" style="color:#fff">Parmate app</a>' : '<a href="../play/' + location.search + '" style="color:#fff">Player page</a>') +
       '<button class="btn sec" id="signOut" style="min-height:34px;padding:6px 12px">Sign out</button></div></header>' +
       '<div class="m-wrap"><nav class="m-nav" aria-label="Manager">' +
       (lgMode() ? NAV_LG : NAV).filter(function (n) { return !(isHelper() && n[0] === 'event'); }).map(function (n) { return '<a href="#' + n[0] + '" class="' + (navOn(n[0]) ? 'on' : '') + '"' + (n[0] === 'event' ? ' data-choose="all"' : '') + '>' + n[1] + '</a>'; }).join('') +
