@@ -5,6 +5,9 @@
 (function () {
   'use strict';
   var D = window.PMDB, M = window.PMModel, C = window.PMCore, U = window.PMUI;
+  /* Inside the Parmate player app (Menu › Tournaments) the host page passes PM_HOST: a root element, the event link
+   * and a way back. Routes then live in the app's own history instead of the address bar; the app draws its own header. */
+  var HOST = window.PM_HOST || null, EMB = !!HOST;
   var esc = U.esc, $ = function (s) { return document.querySelector(s); };
   var PKEY = 'pm_pending_scores';
   var S = { user: null, route: 'home', menuOpen: false, groups: [], gid: null, group: null, me: null, members: [], events: [], ev: null, entries: [], flights: [],
@@ -45,8 +48,10 @@
   /* ───────── data ───────── */
   function clear(l) { l.forEach(function (u) { try { u(); } catch (e) {} }); l.length = 0; }
   function loadGroups() {
-    return Promise.all([D.get('users/' + S.user.uid).catch(function () { return null; }), M.myAdminGroups(S.user.uid).catch(function () { return []; })]).then(function (r) {
-      var ids = Object.keys((r[0] && r[0].groups) || {}); r[1].forEach(function (g) { if (ids.indexOf(g._id) < 0) ids.push(g._id); });
+    return Promise.all([D.get(M.userRec(S.user.uid)).catch(function () { return null; }), M.myAdminGroups(S.user.uid).catch(function () { return []; }),
+      EMB ? Promise.resolve(null) : D.get('users/' + S.user.uid).catch(function () { return null; })]).then(function (r) {
+      var ids = Object.keys(Object.assign({}, (r[2] && r[2].groups) || {}, (r[0] && r[0].groups) || {})); // r[2]: test groups made before 24 Dec 2026
+      r[1].forEach(function (g) { if (ids.indexOf(g._id) < 0) ids.push(g._id); });
       return Promise.all(ids.map(function (gid) {
         return D.get(M.G(gid) + '/members/' + S.user.uid).catch(function () { return null; }).then(function (m) {
           if (!m) return null;
@@ -120,7 +125,22 @@
   function entryById(id) { return S.entries.filter(function (e) { return e._id === id; })[0]; }
 
   /* ───────── routing ───────── */
-  function go(r) { if (location.hash !== '#' + r) location.hash = r; else { S.route = r; render(); } }
+  function go(r) {
+    if (EMB) { if (S.route !== r) { try { history.pushState({ screen: 'tournaments', tm: r }, ''); } catch (e) {} } routeTo(r); return; }
+    if (location.hash !== '#' + r) location.hash = r; else { S.route = r; render(); }
+  }
+  /** What a hash change does on the test page; inside the app the same, driven by go() and the back button. */
+  function routeTo(r) {
+    var from = S.route; if (from === 'board') S.boardY = scrollY();
+    S.route = r || (EMB ? 't' : 'home'); S.sheet = null; S.menuOpen = false; readLink(); leavePast();
+    if (S.route.indexOf('ev/') === 0 && S.user && S.groups) followLink(); else render();
+    // a scorecard opens at the top; back on the leaderboard you are where you were
+    var y = S.route.indexOf('round/') === 0 && from.indexOf('round/') !== 0 ? 0 : S.route === 'board' && from.indexOf('round/') === 0 ? S.boardY || 0 : null;
+    if (y != null) requestAnimationFrame(function () { requestAnimationFrame(function () { scrollTo(y); }); });
+  }
+  function scrollY() { return EMB ? HOST.scroller().scrollTop : window.scrollY; }
+  function scrollTo(y) { if (EMB) HOST.scroller().scrollTop = y; else window.scrollTo(0, y); }
+  function setRoute(r) { if (EMB) { try { history.replaceState({ screen: 'tournaments', tm: r }, ''); } catch (e) {} } else history.replaceState(null, '', location.pathname + location.search + '#' + r); }
   /** Link from the invitation (WhatsApp): #ev/<group>/<event>. Remembered through sign-in. */
   function readLink() {
     var m = /^ev\/([^/]+)\/([^/]+)$/.exec(S.route);
@@ -130,22 +150,23 @@
   function followLink() {
     if (!S.link || !S.user) return false;
     var g = S.groups.filter(function (x) { return x.gid === S.link.gid; })[0];
-    if (!g) { S.linkNotMember = true; S.route = 't'; history.replaceState(null, '', location.pathname + location.search + '#t'); render(); return true; }
+    if (!g) { S.linkNotMember = true; S.route = 't'; setRoute('t'); render(); return true; }
     S.linkNotMember = false;
     if (S.gid !== g.gid) openGroup(g.gid);
     else if (S.events.length) { S.pickEid = S.link.eid; S.pastEid = null; showEvent(currentEvent()); S.link = null; }
     try { sessionStorage.removeItem('pm_link'); } catch (e) {}
-    S.route = 'group'; history.replaceState(null, '', location.pathname + location.search + '#group'); render();
+    S.route = 'group'; setRoute('group'); render();
     return true;
   }
-  window.addEventListener('hashchange', function () {
-    var from = S.route; if (from === 'board') S.boardY = window.scrollY;
-    S.route = location.hash.slice(1) || 'home'; S.sheet = null; S.menuOpen = false; readLink(); leavePast();
-    if (S.route.indexOf('ev/') === 0 && S.user && S.groups) followLink(); else render();
-    // a scorecard opens at the top; back on the leaderboard you are where you were
-    var y = S.route.indexOf('round/') === 0 && from.indexOf('round/') !== 0 ? 0 : S.route === 'board' && from.indexOf('round/') === 0 ? S.boardY || 0 : null;
-    if (y != null) requestAnimationFrame(function () { requestAnimationFrame(function () { window.scrollTo(0, y); }); });
-  });
+  if (!EMB) window.addEventListener('hashchange', function () { routeTo(location.hash.slice(1)); });
+  else {
+    // links inside the module (href="#board") stay inside the module
+    HOST.root().addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a || !HOST.root().contains(a)) return;
+      e.preventDefault(); go(a.getAttribute('href').slice(1) || 't');
+    });
+    window.addEventListener('popstate', function (e) { if (e.state && e.state.screen === 'tournaments' && e.state.tm) routeTo(e.state.tm); });
+  }
 
   /* ───────── shell pieces ───────── */
   var ICON = {
@@ -168,7 +189,7 @@
       '<button class="pa-tab" data-off>' + svg('info', 22) + 'Info</button></nav><button class="pa-play" data-off>PLAY<br>GOLF</button></div>';
   }
   function head(title, sub, back, tabs) {
-    return '<div class="pa-top">' + U.testbar() + appHead() + '<div class="pa-title"><h1>' + esc(title) + '</h1><a class="pa-back" href="#' + (back || 'home') + '">BACK</a></div></div>' +
+    return '<div class="pa-top">' + (EMB ? '' : U.testbar() + appHead()) + '<div class="pa-title"><h1>' + esc(title) + '</h1>' + (EMB && !back ? '<button class="pa-back" id="tmLeave">BACK</button>' : '<a class="pa-back" href="#' + (back || 'home') + '">BACK</a>') + '</div></div>' +
       (tabs ? '<nav class="pa-tabs' + (LGP() ? ' four' : '') + '" aria-label="Group">' + [['group', 'Events'], ['board', 'Leaderboard'], ['season', 'Season']].concat(LGP() ? [['lg', 'League']] : []).map(function (t) {
         var n = t[0] === 'lg' ? window.PMLeaguePlay.toAnswer() : 0;
         return '<a href="#' + t[0] + '" class="' + (S.route === t[0] || (t[0] === 'group' && (S.route === 'card' || S.route === 'past')) || (t[0] === 'board' && S.route.indexOf('round/') === 0) || (t[0] === 'lg' && S.route.indexOf('lg') === 0) ? 'on' : '') + '">' + t[1] + (n ? ' <b class="tabbadge" aria-label="' + n + ' to answer">' + n + '</b>' : '') + '</a>'; }).join('') + '</nav>' : '') +
@@ -176,7 +197,7 @@
   }
   /** League (match play), screens in league-play.js: shown as a fourth group tab once the group has a League. */
   function LGP() { return window.PMLeaguePlay && window.PMLeaguePlay.has(); }
-  function page(h, body, cls) { return '<div class="p-shell">' + h + '<main class="p-main' + (cls ? ' ' + cls : '') + '">' + body + '</main>' + dock() + '</div>' + (S.sheet ? sheetHtml() : '') + (S.menuOpen ? menuHtml() : ''); }
+  function page(h, body, cls) { return '<div class="p-shell">' + h + '<main class="p-main' + (cls ? ' ' + cls : '') + '">' + body + '</main>' + (EMB ? '' : dock()) + '</div>' + (S.sheet ? sheetHtml() : '') + (S.menuOpen && !EMB ? menuHtml() : ''); }
   function myName() { var g = S.groups.filter(function (x) { return x.member && x.member.name; })[0]; return (S.me && S.me.name) || (g && g.member.name) || S.user.displayName || S.user.email || ''; }
   function myHcp() { var g = S.groups.filter(function (x) { return x.member && x.member.hcp != null; })[0]; return S.me && S.me.hcp != null ? S.me.hcp : g ? g.member.hcp : null; }
 
@@ -661,10 +682,11 @@
     if (queued) return; queued = true;
     requestAnimationFrame(function () {
       queued = false; if (pressed()) return; if (busyTyping()) { S.late = true; return; } S.late = false;
-      var app = $('#app'), keep = {}, html;
+      var app = EMB ? HOST.root() : $('#app'), keep = {}, html;
       ['jc', 'jn', 'jh', 'jg', 'pinM', 'pinWho', 'ln', 'lgCorr'].forEach(function (id) { var el = document.getElementById(id); if (el) keep[id] = el.value; });
       var focus = document.activeElement && document.activeElement.id;
-      if (!S.user) html = vSignIn();
+      if (EMB && S.route === 'home') S.route = 't';
+      if (!S.user) html = EMB ? '<div class="p-main"><p class="muted">Sign in to see your groups.</p></div>' : vSignIn();
       else if (S.route === 'home') html = vHome();
       else if (S.route === 't' || !S.gid) html = vList();
       else if (S.route.indexOf('lg') === 0 && window.PMLeaguePlay && S.me && S.me.status === 'approved') html = window.PMLeaguePlay.view() || vGroup();
@@ -675,11 +697,14 @@
       Object.keys(keep).forEach(function (id) { var el = document.getElementById(id); if (el) el.value = keep[id]; });
       if (focus && document.getElementById(focus)) document.getElementById(focus).focus();
       bind(); if (window.PMLeaguePlay) window.PMLeaguePlay.bind();
+      if (EMB && $('#tmLeave')) $('#tmLeave').onclick = function () { HOST.leave(); };
     });
   }
 
   if (window.PMLeaguePlay) window.PMLeaguePlay.init({ S: S, page: page, head: head, render: render, go: go });
-  S.route = location.hash.slice(1) || 'home'; readLink();
+  S.route = EMB ? 't' : location.hash.slice(1) || 'home';
+  if (EMB && HOST.link) { S.link = HOST.link; S.route = 'ev/' + HOST.link.gid + '/' + HOST.link.eid; }
+  readLink();
   D.auth.onChange(function (u) {
     S.user = u; clear(S.un); clear(S.unE); S.gid = null; S.me = null;
     if (!u) { render(); return; }
@@ -693,4 +718,7 @@
     render();
   });
   window.PMPlayerState = S; // for tests
+  /** The player app calls this when the module opens again, for example from a new invitation link. */
+  window.PMTournaments = { open: function (link) { if (link) { S.link = link; if (S.user && S.groups) followLink(); } else if (S.route.indexOf('ev/') === 0) go('t'); else render(); },
+    stop: function () { clear(S.un); clear(S.unE); S.user = null; } };
 })();

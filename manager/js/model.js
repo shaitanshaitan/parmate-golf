@@ -2,7 +2,7 @@
  *
  * courses                                     bundled read-only copy of the Parmate course database (js/courses.json)
  * groupCodes/{CODE}                           {groupId, name, courseName}  lookup for joining by code
- * users/{uid}                                 {groups: {gid: true}}        which groups a player asked to join
+ * users/{uid}/tournaments/groups              {groups: {gid: true}}        which groups a player asked to join (own record, never the main user record)
  * groups/{gid}                                {name, about, logo (small data URL), courseId, courseName, capDefault,
  *                                              defaultFormat, code, ownerUid, admins: {uid: role}, adminUids: [uid], createdAt}
  *   members/{memberId}                        {name, hcp, gender, status: pending|approved|declined|removed, uid|null, demo}
@@ -30,7 +30,7 @@
   var bundle = null;
   function courses() {
     if (bundle) return bundle;
-    bundle = fetch(new URL('js/courses.json', window.PM_BASE || location.href).href).then(function (r) { return r.json(); })
+    bundle = fetch(window.PM_COURSES_URL || new URL('js/courses.json', window.PM_BASE || location.href).href).then(function (r) { return r.json(); })
       .then(function (j) { return j.courses; });
     return bundle;
   }
@@ -121,11 +121,12 @@
         var mine = G(gc.groupId) + '/members/' + user.uid;
         return D.get(mine).then(function (m) {
         // Already a member, or already asked: just open the group (a second request would be refused).
-        if (m && (m.status === 'approved' || m.status === 'pending')) return D.set('users/' + user.uid, { groups: JSON.parse('{"' + gc.groupId + '":true}') }, { merge: true }).then(function () { return Object.assign({ already: m.status }, gc); });
+        if (m && (m.status === 'approved' || m.status === 'pending')) return D.set(M.userRec(user.uid), { groups: JSON.parse('{"' + gc.groupId + '":true}') }, { merge: true }).then(function () { return Object.assign({ already: m.status }, gc); });
         return D.set(mine, { name: profile.name || user.displayName, hcp: +profile.hcp,
           gender: profile.gender || 'M', status: 'pending', uid: user.uid, demo: false, code: code, requestedAt: D.now() })
-          .then(function () { return D.auth.setName(profile.name || user.displayName); })
-          .then(function () { var u = {}; u[gc.groupId] = true; return D.set('users/' + user.uid, { groups: u, name: profile.name || user.displayName }, { merge: true }); })
+          // only an account without a name gets one; an existing Parmate name is never changed from here
+          .then(function () { return user.displayName ? null : D.auth.setName(profile.name); })
+          .then(function () { var u = {}; u[gc.groupId] = true; return D.set(M.userRec(user.uid), { groups: u }, { merge: true }); })
           .then(function () { return gc; });
         });
       });
@@ -271,6 +272,8 @@
         return D.batch(ops);
       });
     },
+    /** Which groups a player belongs to: a small record of its own under the user, so the app's main user record is never touched. */
+    userRec: function (uid) { return 'users/' + uid + '/tournaments/groups'; },
     feed: function (gid, eid, type, text) { return D.add(E(gid, eid) + '/feed', { type: type, text: text, at: D.now(), by: (D.auth.current() || {}).uid || null }); },
     /** "2.5", "2,5", "2,45 m" → 2.5 / 2.45 (metres, at most two decimals); anything unclear → null, never a guess. */
     parseMetres: function (t) {

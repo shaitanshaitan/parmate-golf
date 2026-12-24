@@ -45,7 +45,7 @@ service cloud.firestore {
     }
 
     // A player's own list of groups they asked to join.
-    match /users/{uid} {
+    match /users/{uid}/{document=**} {
       allow read, write: if signedIn() && uid == me();
     }
 
