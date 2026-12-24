@@ -8,6 +8,7 @@ rules_version = '2';
 //   new email_index/{hash} — find a player by their FULL email address without exposing it.
 // Added (24 Dec 2026): Parmate Tournaments, groups/{gid}/... and groupCodes/{code} (block at the end).
 // Changed (24 Dec 2026, manager release): helpers limited to the day itself (entries, flights, correctedAt).
+// Changed (24 Dec 2026): organizers can delete scores, so a whole event can be deleted.
 // Everything else unchanged from your tightened ruleset.
 // Test in the Rules Playground before Publish.
 // ─────────────────────────────────────────────────────────────────────────
@@ -333,6 +334,8 @@ service cloud.firestore {
 
         match /scores/{entryId} {
           allow read: if grpCanSee(gid);
+          // Only when an organizer deletes the whole event.
+          allow delete: if grpOrganizer(gid);
           allow create: if grpAdmin(gid);
           allow update: if grpAdmin(gid) && tmKeepsHoles();
           // Anyone in the flight may enter or correct scores while the round is live.
