@@ -75,7 +75,7 @@ const until = (p, t) => p.waitForFunction(x => document.body.innerText.includes(
   await shot(A, 'playoffs');
   const ko = async () => A.evaluate(() => { const S = window.PMAdminLeague.state; return window.PMLeague.demo.playKnockout(S.gid, S.lg, S.matches, S.course, true); });
   await ko(); await until(A, 'Final'); await A.waitForTimeout(400); await ko(); await A.waitForTimeout(600);
-  await A.goto(BASE + '?local=1#past'); await until(A, 'match play League'); ok((await text(A)).includes('won the final'), 'finished League in Past events with its champion');
+  await A.goto(BASE + '?local=1#past'); await until(A, 'match play League'); await until(A, 'won the final'); ok(true, 'finished League in Past events with its champion');
   await shot(A, 'past');
   await P.goto(BASE + 'play/?local=1#past'); await until(P, 'Champion'); ok(true, 'members see the League in Past events');
   await P.click('[data-pastlg]'); await until(P, 'League champion'); await shot(P, 'past-league');

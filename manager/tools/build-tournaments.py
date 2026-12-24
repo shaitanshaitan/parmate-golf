@@ -8,14 +8,14 @@ Writes into <player dir>:
   app-tournaments.css       the member styles, every rule limited to #screen-tournaments
   tournament-courses.json   the course copy the manager uses
 The generated files say where they came from. Never edit them by hand: change manager/ and build again.
-League match play (league.js, league-play.js, matchcore.js) is left out until its own release.
+Includes League match play (matchcore.js, league.js, league-play.js), the League release of 24 Dec 2026.
 """
 import hashlib, json, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # manager/
 SCOPE = '#screen-tournaments'
-JS = ['js/core.js', 'js/db.js', 'js/model.js', 'js/ui.js', 'js/player.js']
-CSS = ['css/app.css', 'css/player.css']
+JS = ['js/core.js', 'js/matchcore.js', 'js/db.js', 'js/model.js', 'js/league.js', 'js/ui.js', 'js/league-play.js', 'js/player.js']
+CSS = ['css/app.css', 'css/player.css', 'css/league.css']
 
 
 def commit():
@@ -50,7 +50,7 @@ def build_js(c):
     for f in JS:
         src = open(os.path.join(ROOT, f), encoding='utf-8').read()
         parts.append('\n/* ═════ %s ═════ */\n' % f + src)
-        if f == 'js/ui.js':
+        if f == 'js/ui.js':  # the app's own toast, before the screens use it
             parts.append(MID)
     return ''.join(parts)
 

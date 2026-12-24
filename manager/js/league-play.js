@@ -20,7 +20,8 @@
   /** The League shown: a finished one picked from Past events, else the one running now. */
   function pick() {
     var cur = LG.current(LS.leagues || [], LS.viewId);
-    if (cur && (!LS.lg || LS.lg._id !== cur._id)) { if (LS.unM) LS.unM(); LS.matches = []; LS.seen = null; LS.unM = LG.watchMatches(LS.gid, cur._id, onMatches); }
+    // (re)subscribe when the League changes, or when the group's watches were cleared and opened again
+    if (cur && (!LS.lg || LS.lg._id !== cur._id || !LS.unM)) { if (LS.unM) LS.unM(); if (!LS.lg || LS.lg._id !== cur._id) { LS.matches = []; LS.seen = null; } LS.unM = LG.watchMatches(LS.gid, cur._id, onMatches); }
     LS.lg = cur; if (cur) course(cur.courseId);
   }
   function viewing() { return LS.viewId && LS.lg && LS.lg._id === LS.viewId && LG.current(LS.leagues, null) && LG.current(LS.leagues, null)._id !== LS.viewId; }
@@ -201,7 +202,7 @@
       (m.round === 'league' || !m.round ? '<button class="btn sec lg-red" style="flex:1" id="lgDecline">Decline</button>' : '') + '</div>' +
       '<p class="small muted" style="margin:0">' + (m.round === 'league' || !m.round ? 'Declining costs no points; ' + esc(by.name.split(' ')[0]) + ' can challenge you again later.' : 'Play-off matches are played before the deadline the organizer set.') + '</p>';
   }
-  function testAnswer(m, opp) { return /^demo-app-/.test(opp.uid || '') ? '<button class="btn gold" id="lgTestAnswer">Test: ' + esc(opp.name) + ' takes the first date</button>' : ''; }
+  function testAnswer(m, opp) { return window.PM_CONFIG.testTools && /^demo-app-/.test(opp.uid || '') ? '<button class="btn gold" id="lgTestAnswer">Test: ' + esc(opp.name) + ' takes the first date</button>' : ''; }
   function toPlanView(m, sd) {
     var dl = LS.lg.deadlines || {}, d = m.round === 'final' || m.round === 'third' ? dl.final : dl.semi;
     if (!sd) return '<div class="p-card muted">' + esc(m.a.name) + ' and ' + esc(m.b.name) + ' still plan this match' + (d ? ', to be played by ' + U.fmtDate(d) : '') + '.</div>';
@@ -277,7 +278,7 @@
     html += '<section class="p-card col lg-entry"><div class="lg-nav"><button class="lg-arrow" data-hole="' + (h - 1) + '" aria-label="Previous hole"' + (h <= 1 ? ' style="visibility:hidden"' : '') + '>‹</button><div><b>' + (h > n ? 'Extra hole ' + (h - n) : 'Hole ' + h + ' / ' + n) + '</b><div class="small muted">' + (h > n ? 'Hole ' + ch + ' · ' : '') + 'Par ' + lp.parPerHole[ch - 1] + ' · SI ' + lp.indexPerHole[ch - 1] + '</div></div>' +
       '<button class="lg-arrow" data-hole="' + (h + 1) + '" aria-label="Next hole"' + (h >= maxNav ? ' style="visibility:hidden"' : '') + '>›</button></div>' + prow('a') + prow('b') + '<div class="lg-hres" aria-live="polite">' + hr + '</div><div class="lg-dots">' + dots + '</div></section>';
     if (r.out.done) html += confirmBox(m, r);
-    else html += '<p class="small muted" style="margin:0">Click a score box to open the numpad; after a score it moves to the other player. The player who gives up the hole clicks his own Concede. ' + (LS.lg.stop !== false ? 'When one player is more holes up than there are holes left, the match ends. Check the holes together, then one of you confirms the result.' : '') + '</p>' + (/^demo-app-/.test(LG.other(m, meId()).uid || '') ? '<button class="btn gold" id="lgTestFinish">Test: play the other holes</button>' : '');
+    else html += '<p class="small muted" style="margin:0">Click a score box to open the numpad; after a score it moves to the other player. The player who gives up the hole clicks his own Concede. ' + (LS.lg.stop !== false ? 'When one player is more holes up than there are holes left, the match ends. Check the holes together, then one of you confirms the result.' : '') + '</p>' + (window.PM_CONFIG.testTools && /^demo-app-/.test(LG.other(m, meId()).uid || '') ? '<button class="btn gold" id="lgTestFinish">Test: play the other holes</button>' : '');
     if (LS.pad && LS.pad.mid === m._id) html += padHtml(m, lp);
     return html;
   }

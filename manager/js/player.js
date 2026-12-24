@@ -61,7 +61,8 @@
     }).then(function (l) { S.groups = l.filter(Boolean); render(); });
   }
   function openGroup(gid) {
-    clear(S.un); clear(S.unE); S.gid = gid; S.ev = null; S.season = null; localStorage.setItem('pm_play_gid', gid);
+    // S.me = null: opening a group again (or another one) must set up its watches again (watchApproved runs on the first 'approved')
+    clear(S.un); clear(S.unE); S.gid = gid; S.ev = null; S.season = null; S.me = null; localStorage.setItem('pm_play_gid', gid);
     S.un.push(D.watchDoc(M.G(gid) + '/members/' + S.user.uid, function (m) {
       var was = S.me && S.me.status; S.me = m; if (m) S.linkNotMember = false;
       S.groups.forEach(function (g) { if (g.gid === gid && m) { if (m.status === 'approved' && g.status !== 'approved') D.get(M.G(gid)).then(function (x) { if (x) { g.name = x.name; g.logo = x.logo; render(); } }).catch(function () {}); g.status = m.status; g.member = m; } });
