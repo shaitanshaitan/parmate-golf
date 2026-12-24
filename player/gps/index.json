@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-11-25",
+  "updated": "2026-12-19",
   "courses": {
     "bernardus-golf": {
       "name": "Bernardus Golf",
@@ -47,6 +47,18 @@
       "map": "golf-amsteldijk-map.json",
       "mapV": "fb936498"
     },
+    "golfbaan-bentwoud": {
+      "name": "Golfbaan Bentwoud",
+      "aliases": [
+        "Bentwoud",
+        "Golfclub Bentwoud",
+        "Benthuizen"
+      ],
+      "gps": "golfbaan-bentwoud.json",
+      "v": "f50a4d33",
+      "map": "golfbaan-bentwoud-map.json",
+      "mapV": "2c9baf59"
+    },
     "golfbaan-dirkshorn": {
       "name": "Golfbaan Dirkshorn",
       "aliases": [
@@ -58,18 +70,29 @@
       "map": "golfbaan-dirkshorn-map.json",
       "mapV": "0706d10d"
     },
-    "golfbaan-waterland-amsterdam": {
-      "name": "Golfbaan Waterland-Amsterdam",
+    "golfbaan-het-rijk-van-nunspeet": {
+      "name": "Golfbaan Het Rijk van Nunspeet",
       "aliases": [
-        "Waterland",
-        "Golfbaan Waterland Amsterdam",
-        "Golf Waterland",
-        "Waterland Amsterdam"
+        "Het Rijk van Nunspeet",
+        "Nunspeet",
+        "Golfclub Het Rijk van Nunspeet"
       ],
-      "gps": "golfbaan-waterland-amsterdam.json",
-      "v": "ea1490b8",
-      "map": "golfbaan-waterland-amsterdam-map.json",
-      "mapV": "d1bc80c4"
+      "gps": "golfbaan-het-rijk-van-nunspeet.json",
+      "v": "8ed505aa",
+      "map": "golfbaan-het-rijk-van-nunspeet-map.json",
+      "mapV": "096d05ba"
+    },
+    "golfbaan-spaarnwoude": {
+      "name": "Golfbaan Spaarnwoude",
+      "aliases": [
+        "Spaarnwoude",
+        "Golfclub Spaarnwoude",
+        "Velsen-Zuid"
+      ],
+      "gps": "golfbaan-spaarnwoude.json",
+      "v": "be5dfb86",
+      "map": "golfbaan-spaarnwoude-map.json",
+      "mapV": "faaa512a"
     },
     "golfcentrum-de-hoge-dijk": {
       "name": "Golfcentrum De Hoge Dijk",
@@ -106,6 +129,19 @@
       "v": "64e47204",
       "map": "golfpark-wilnis-map.json",
       "mapV": "c476c48b"
+    },
+    "golfvereniging-regthuys": {
+      "name": "Golfvereniging Regthuys",
+      "aliases": [
+        "Regthuys",
+        "Golf & Countryclub Regthuys",
+        "Regthuys Golf",
+        "Winkel"
+      ],
+      "gps": "golfvereniging-regthuys.json",
+      "v": "9265dfca",
+      "map": "golfvereniging-regthuys-map.json",
+      "mapV": "745875f6"
     },
     "heemskerkse-golfclub": {
       "name": "Heemskerkse Golfclub",
