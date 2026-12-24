@@ -1,8 +1,8 @@
 # ─── Parmate · Netlify Configuration ───
 # One repo, two apps:
 #   parmate.golf              → public website (index.html + assets/)
-#   parmate.golf/organizers/  → organiser / admin tool, parked and not linked from the site
-#                               (moves to organizations.parmate.golf later)
+#   parmate.golf/organizers/  → old organiser tool, parked and not linked from the site
+#   organizations.parmate.golf → manager for organizers (manager/index.html)
 #   play.parmate.golf  → player app (player/index.html)
 
 [build]
@@ -13,6 +13,20 @@
 # whs-teamhcp-trg-26-app.firebaseapp.com, so the Google screen shows our own domain and
 # browsers that block cross-site storage keep working. Must stay ABOVE the player rule:
 # Netlify uses the first rule that matches. 200 = transparent proxy (a 301/302 breaks it).
+# ── Manager (organizer side) on organizations.parmate.golf ──
+# Firebase sign-in helpers on our own domain, the same way as play.parmate.golf (must stay above the manager rule).
+[[redirects]]
+  from   = "https://organizations.parmate.golf/__/*"
+  to     = "https://whs-teamhcp-trg-26-app.firebaseapp.com/__/:splat"
+  status = 200
+  force  = true
+
+[[redirects]]
+  from   = "https://organizations.parmate.golf/*"
+  to     = "/manager/:splat"
+  status = 200
+  force  = true
+
 [[redirects]]
   from   = "https://play.parmate.golf/__/*"
   to     = "https://whs-teamhcp-trg-26-app.firebaseapp.com/__/:splat"
@@ -111,3 +125,8 @@
     X-Frame-Options        = "DENY"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy        = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/manager/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
