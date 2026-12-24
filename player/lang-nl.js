@@ -530,6 +530,7 @@ window.PM_STRINGS_NL = {
 "Men's tees": "Heren Tees",
 "Message": "Bericht",
 "Messages": "Berichten",
+"Tournaments": "Toernooien",
 "Message…": "Bericht…",
 "Messaging is a Pro feature — upgrade to chat with your buddies.": "Berichten is een Pro-functie — upgrade om met je buddies te chatten.",
 "min read": "min leestijd",
