@@ -189,7 +189,7 @@
       '<button class="pa-tab" data-off>' + svg('info', 22) + 'Info</button></nav><button class="pa-play" data-off>PLAY<br>GOLF</button></div>';
   }
   function head(title, sub, back, tabs) {
-    return '<div class="pa-top">' + (EMB ? '' : U.testbar() + appHead()) + '<div class="pa-title"><h1>' + esc(title) + '</h1>' + (EMB && !back ? '<button class="pa-back" id="tmLeave">BACK</button>' : '<a class="pa-back" href="#' + (back || 'home') + '">BACK</a>') + '</div></div>' +
+    return '<div class="pa-top">' + (EMB ? '' : U.testbar() + appHead()) + '<div class="pa-title"><h1>' + esc(title) + '</h1>' + (EMB && (!back || back === 'home') ? '<button class="pa-back" id="tmLeave">BACK</button>' : '<a class="pa-back" href="#' + (back || 'home') + '">BACK</a>') + '</div></div>' +
       (tabs ? '<nav class="pa-tabs' + (LGP() ? ' four' : '') + '" aria-label="Group">' + [['group', 'Events'], ['board', 'Leaderboard'], ['season', 'Season']].concat(LGP() ? [['lg', 'League']] : []).map(function (t) {
         var n = t[0] === 'lg' ? window.PMLeaguePlay.toAnswer() : 0;
         return '<a href="#' + t[0] + '" class="' + (S.route === t[0] || (t[0] === 'group' && (S.route === 'card' || S.route === 'past')) || (t[0] === 'board' && S.route.indexOf('round/') === 0) || (t[0] === 'lg' && S.route.indexOf('lg') === 0) ? 'on' : '') + '">' + t[1] + (n ? ' <b class="tabbadge" aria-label="' + n + ' to answer">' + n + '</b>' : '') + '</a>'; }).join('') + '</nav>' : '') +

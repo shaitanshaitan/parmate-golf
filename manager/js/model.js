@@ -155,6 +155,8 @@
     },
     /** Link members open from WhatsApp: the Parmate player page on this event. */
     eventLink: function (gid, eid) {
+      // live: the player app (Menu › Tournaments opens the event after sign in); test: the member test page
+      if (window.PM_CONFIG && window.PM_CONFIG.live) return 'https://play.parmate.golf/?event=' + gid + '.' + eid;
       var base = new URL('play/', window.PM_BASE || location.href).href;
       return base + (D.mode === 'local' ? '?local=1' : '') + '#ev/' + gid + '/' + eid;
     },

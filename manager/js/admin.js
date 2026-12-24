@@ -346,7 +346,11 @@
     return ev.name + ' at ' + (ev.courseName || '') + ': ' + (ev.holes || 9) + ' holes ' + shortFormat(ev.format) +
       ((ev.ctpHoles || []).length ? ', closest to the pin on ' + listAnd(ev.ctpHoles) : '') + '. Which dates can you play?' + (ev.answerBy ? ' Answer before ' + ev.answerBy + '.' : '');
   }
-  function withLink(text) { var l = evLink(); return text.indexOf(l) >= 0 ? text : text + '\n' + l; }
+  function withLink(text) {
+    var l = evLink(); if (text.indexOf(l) >= 0) return text;
+    // Live: on iPhone the link may open in Safari; the same event is under Menu › Tournaments (not Join game, which is for matches)
+    return text + '\n' + l + (window.PM_CONFIG && window.PM_CONFIG.live ? '\nOr open the Parmate app: Menu › Tournaments (not Join game).' : '');
+  }
   function fixedMsg(ev) {
     return 'Date fixed: the ' + ev.name + ' is on ' + U.fmtDate(ev.date) + ', ' + (ev.startType === 'shotgun' ? 'shotgun at ' : 'first tee ') + ev.firstTee + '.' + (ev.closesAt ? ' Register in Parmate before ' + ev.closesAt + '.' : ' Register in Parmate.');
   }

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Tournaments embedded (test)</title>
+<link rel="stylesheet" href="../css/app.css">
+<link rel="stylesheet" href="../css/player.css">
+<style>body{margin:0}#frame{position:fixed;inset:0;display:flex;flex-direction:column}#hdr{height:56px;background:#1a6b3c;color:#fff;font:700 20px Roboto,sans-serif;display:flex;align-items:center;padding:0 16px}#tmRoot{flex:1;overflow-y:auto}</style>
+</head>
+<body class="player">
+<!-- TEST ONLY: the member screens in embedded mode (as inside the player app's Tournaments screen), on test data. -->
+<div id="frame"><div id="hdr">Parmate (app header)</div><div id="tmRoot"></div></div>
+<script>
+  window.PM_BASE = new URL('../', location.href).href;
+  var m = /[?&]event=([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)/.exec(location.search);
+  window.PM_HOST = { root: function () { return document.getElementById('tmRoot'); }, scroller: function () { return document.getElementById('tmRoot'); },
+    link: m ? { gid: m[1], eid: m[2] } : null, leave: function () { window.__left = true; } };
+  try { history.replaceState({ screen: 'tournaments', tm: 't' }, ''); } catch (e) {}
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script>
+  window.PM_FIREBASE = { apiKey: "AIzaSyA9XlMLfRTmOrn0pq2T50eqEXSLA8pOdxQ", authDomain: "parmate-manager-test.firebaseapp.com", projectId: "parmate-manager-test",
+    storageBucket: "parmate-manager-test.firebasestorage.app", messagingSenderId: "272108623366", appId: "1:272108623366:web:91eb6937c661236dfb9587" };
+</script>
+<script src="../js/config.js"></script>
+<script src="../js/core.js"></script>
+<script src="../js/db.js"></script>
+<script src="../js/model.js"></script>
+<script src="../js/ui.js"></script>
+<script src="../js/player.js"></script>
+</body>
+</html>
