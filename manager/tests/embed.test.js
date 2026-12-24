@@ -33,6 +33,19 @@ function ok(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  ✓ ' 
   ok(await P.$('#tmLeave'), 'the group list has BACK to leave Tournaments');
   await P.click('#tmLeave'); ok(await P.evaluate(() => window.__left === true), 'BACK on the group list hands back to the app');
   ok(hash0 === '', 'address bar never changed');
+  // League in the app: the organizer opens a League with demo matches; the member plays it inside the app frame
+  await A.click('.m-nav [data-choose]'); await A.waitForSelector('#chBg'); await A.click('[data-new="league"]'); await A.waitForSelector('#lgSave');
+  await A.click('#lgSave'); await A.waitForSelector('#lgSeed'); await A.click('#lgSeed'); await A.waitForFunction(() => document.body.innerText.includes('Correction asked'));
+  await P.goto(BASE + 'play/embed-test.html?local=1'); await P.waitForSelector('[data-open]'); await P.click('[data-open]');
+  await P.waitForSelector('.pa-tabs a[href="#lg"]'); await P.click('.pa-tabs a[href="#lg"]');
+  await P.waitForFunction(() => document.body.innerText.includes('Your place'));
+  ok(await P.evaluate(() => PMPlayerState.route === 'lg' && location.hash === ''), 'League tab opens inside the app frame');
+  await P.click('a[href="#lg/mine"]'); await P.waitForSelector('a.lg-row[href*="demo-me-challenge"]'); await P.click('a.lg-row[href*="demo-me-challenge"]');
+  await P.waitForSelector('#lgAccept'); await P.click('[data-pick="1"]'); await P.waitForFunction(() => document.querySelector('#lgAccept').textContent.indexOf('Accept') === 0);
+  await P.click('#lgAccept'); await P.waitForSelector('#lgStartGo'); await P.click('#lgStartGo'); await P.waitForSelector('#lgTeeOff');
+  ok(true, 'member answers a challenge and starts the match inside the app');
+  await P.goBack(); await P.waitForTimeout(400);
+  ok(await P.evaluate(() => PMPlayerState.route.indexOf('lg') === 0), 'back button stays in the League');
   ok(!errors.length, 'no page errors ' + errors.join(' | '));
   console.log('All embedded checks passed'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });

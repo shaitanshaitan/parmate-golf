@@ -100,8 +100,8 @@
       add: function (c, d) { var id = newId(), p = c + '/' + id; apply({ type: 'set', path: p, data: d }); persist([p]); fire(); return Promise.resolve(id); },
       del: function (p) { apply({ type: 'delete', path: p }); persist([p]); fire(); return Promise.resolve(); },
       batch: function (ops) { ops.forEach(function (o) { readDoc(o.path); }); try { ops.forEach(apply); } catch (e) { return Promise.reject(e); } persist(ops.map(function (o) { return o.path; })); fire(); return Promise.resolve(); },
-      watchDoc: function (p, cb) { var l = { path: p, cb: cb }; docL.push(l); setTimeout(function () { var d = store[p]; cb(d ? Object.assign({ _id: p.split('/').pop() }, clone(d)) : null); }, 0); return function () { docL = docL.filter(function (x) { return x !== l; }); }; },
-      watchCol: function (c, cb, w) { var l = { col: c, cb: cb, where: w }; colL.push(l); setTimeout(function () { cb(listCol(c, w)); }, 0); return function () { colL = colL.filter(function (x) { return x !== l; }); }; },
+      watchDoc: function (p, cb) { var l = { path: p, cb: cb }; docL.push(l); setTimeout(function () { if (docL.indexOf(l) < 0) return; var d = store[p]; cb(d ? Object.assign({ _id: p.split('/').pop() }, clone(d)) : null); }, 0); return function () { docL = docL.filter(function (x) { return x !== l; }); }; },
+      watchCol: function (c, cb, w) { var l = { col: c, cb: cb, where: w }; colL.push(l); setTimeout(function () { if (colL.indexOf(l) >= 0) cb(listCol(c, w)); }, 0); return function () { colL = colL.filter(function (x) { return x !== l; }); }; },
       auth: {
         current: function () { return me; },
         onChange: function (cb) { authL.push(cb); setTimeout(function () { cb(me); }, 0); },
