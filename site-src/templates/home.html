@@ -101,6 +101,16 @@
   </div>
 </section>
 
+<section class="sec tm-teaser" id="tournaments" aria-labelledby="tm-teaser-title">
+  <div class="wrap">
+    <div class="tm-teaser-box">
+      <h2 id="tm-teaser-title">{{ t.tm_teaser_title }}</h2>
+      <p class="lede">{{ t.tm_teaser_p }}</p>
+      <div class="hero-ctas"><a class="btn btn-gold" href="{{ t.tournaments_path }}">{{ t.tm_teaser_more }}</a><a class="btn btn-green" href="{{ t.tournaments_path }}#request">{{ t.tm_cta }}</a></div>
+    </div>
+  </div>
+</section>
+
 <section class="wrap" aria-label="{{ t.people_label }}" style="padding-bottom:120px;background:var(--chalk)">
   <div class="people">
     <figure data-photo="p1" role="img" aria-label="{{ t.alt_p1 }}"><figcaption>{{ t.photo }} <a href="https://unsplash.com/@willhaddock" rel="noopener">Will Haddock</a> {{ t.on_unsplash }}</figcaption></figure>

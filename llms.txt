@@ -44,6 +44,10 @@ Key facts:
 - [Prise d'Eau Golf](https://parmate.golf/courses/prise-d-eau-golf/), Tilburg
 - [The Dutch](https://parmate.golf/courses/the-dutch/), Spijk
 
+## Parmate Tournaments (for organizers)
+- [Parmate Tournaments](https://parmate.golf/tournaments/): for golf groups and clubs that play a monthly tournament: date poll, registration, WHS handicaps, flights, live scores, results, a season table and a match play league. Organizers request access; Parmate approves every organizer. Members use the Parmate app (Menu, Tournaments).
+- [Parmate Toernooien](https://parmate.golf/nl/toernooien/): dezelfde pagina in het Nederlands.
+
 ## Pages
 - [Home (English)](https://parmate.golf/)
 - [Home (Nederlands)](https://parmate.golf/nl/)

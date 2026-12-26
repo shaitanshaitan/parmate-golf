@@ -17,6 +17,10 @@ sys.path.insert(0, HERE)
 from strings import COMMON, HOME          # noqa: E402
 from guides import GUIDES, ALLOW_TABLE, SRC, UPDATED, UPDATED_LABEL  # noqa: E402
 from privacy import PRIVACY  # noqa: E402
+from tournaments import TOURNAMENTS, PATHS as TM_PATHS  # noqa: E402
+for _l in ('en', 'nl'):
+    COMMON[_l].update(tournaments_path=TM_PATHS[_l], nav_tournaments=TOURNAMENTS[_l]['nav'], tm_teaser_title=TOURNAMENTS[_l]['teaser_title'],
+                      tm_teaser_p=TOURNAMENTS[_l]['teaser_p'], tm_teaser_more=TOURNAMENTS[_l]['teaser_more'], tm_cta=TOURNAMENTS[_l]['cta'])
 
 SITE = 'https://parmate.golf'
 LANGS = ['en', 'nl']
@@ -279,6 +283,14 @@ def main():
         page = pageinfo(lang, pp, P['title'], P['description'], graph({"@type": "WebPage", "name": P['h1'], "url": SITE + pp[lang], "inLanguage": lang}))
         write(pp[lang], render('privacy.html', lang, page, p=P))
 
+    # Parmate Tournaments (organizers): page with the request form
+    for lang in LANGS:
+        T = TOURNAMENTS[lang]
+        ld = graph({"@type": "WebPage", "name": T['h1'], "url": SITE + TM_PATHS[lang], "inLanguage": lang, "about": {"@id": SITE + "/#app"}},
+                   crumbs_ld([("Parmate", HOME_PATH[lang]), (T['nav'], TM_PATHS[lang])]))
+        page = pageinfo(lang, TM_PATHS, T['title'], T['description'], ld)
+        write(TM_PATHS[lang], render('tournaments.html', lang, page, tm=T))
+
     # 404 (not in sitemap)
     p404 = dict(title='Page not found | Parmate', description='This page does not exist.', path='/404.html', xdefault='/404.html',
                 alternates=[], switch=None, jsonld=[], og_type='website', body_class='')
@@ -335,6 +347,9 @@ def main():
     L += ['', '## Courses', f'- [All golf courses in Parmate]({SITE}/courses/): {len(courses)} Dutch courses with loops, tees and green distance availability.']
     for c in courses:
         L.append(f"- [{c['name']}]({SITE}/courses/{c['slug']}/), {c['city']}")
+    L += ['', '## Parmate Tournaments (for organizers)',
+          f'- [Parmate Tournaments]({SITE}/tournaments/): for golf groups and clubs that play a monthly tournament: date poll, registration, WHS handicaps, flights, live scores, results, a season table and a match play league. Organizers request access; Parmate approves every organizer. Members use the Parmate app (Menu, Tournaments).',
+          f'- [Parmate Toernooien]({SITE}/nl/toernooien/): dezelfde pagina in het Nederlands.']
     L += ['', '## Pages', f'- [Home (English)]({SITE}/)', f'- [Home (Nederlands)]({SITE}/nl/)', '- [The app](https://play.parmate.golf/)',
           '- [Privacy policy](https://play.parmate.golf/privacy.html)', '']
     open(os.path.join(ROOT, 'llms.txt'), 'w', encoding='utf-8').write('\n'.join(L))
