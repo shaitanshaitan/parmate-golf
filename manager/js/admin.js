@@ -272,7 +272,7 @@
     var next = S.events.filter(function (e) { return ['draft', 'poll', 'open', 'live'].indexOf(e.status) >= 0; });
     if (ev && next.indexOf(ev) < 0) ev = null;
     if (!ev) evCard = '<h2>Next event</h2>' + (next.length ? next.map(function (e) { return '<div class="row" style="justify-content:space-between"><span><b style="font-weight:500">' + esc(e.name) + '</b> <span class="small muted">' + STATUS_LABEL[e.status] + '</span></span><button class="btn sec" data-selev="' + e._id + '">Open</button></div>'; }).join('')
-        : '<p class="muted" style="margin:0">No event planned.</p>') + '<a class="btn" href="#event/new" style="align-self:flex-start">+ New event</a>';
+        : '<p class="muted" style="margin:0">No event planned.</p>') + '<button class="btn" data-choose="new" style="align-self:flex-start">+ New event</button>';
     else {
       var label = { draft: 'Draft · step 1', poll: 'Date poll open', open: 'Registration open', live: 'Round live' }[ev.status];
       var answered = S.avail.length, ins = S.entries.filter(function (e) { return e.answer === 'in'; }).length;
