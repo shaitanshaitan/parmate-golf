@@ -5,6 +5,9 @@
    Switching back to EN restores the original English in place, without a reload.
    {0}, {1} in a key match any value ("{0} holes" -> "{0} holes" -> "{0} holes").
    Elements (and their children) with data-no-i18n are never touched (use for user content).
+   Scoped texts: window.PM_STRINGS_NL_SCOPED = { tournaments: {...} } apply only inside an element with
+   data-i18n-scope="tournaments" (checked first there, then the global texts), so short patterns of one
+   screen never change text on another screen.
    Debug: open the app with ?i18n=debug in NL -> untranslated English is collected in window.__i18nMiss
           (console: copy([...__i18nMiss].join('\n')) and paste into a text file for the tool).
    Loaded by index.html with a plain <script src> after lang-nl.js, before app-main.js. */
@@ -29,13 +32,29 @@ Object.keys(EX).forEach(function(k){var m=k.match(/^([^A-Za-z0-9{<]+)(.+)$/);if(
   var b=m[2],vb=v.indexOf(m[1])===0?norm(v.slice(m[1].length)):null;
   if(vb&&!Object.prototype.hasOwnProperty.call(EX,b))EX[b]=vb;});
 PAT.sort(function(a,b){return b.len-a.len;});
+/* Scoped dictionaries, built the same way as the global one. */
+var SCD=window.PM_STRINGS_NL_SCOPED||{},SC={},CUR=null;
+Object.keys(SCD).forEach(function(sc){var ex={},pat=[],d=SCD[sc];
+  Object.keys(d).forEach(function(k){var v=d[k],nk=norm(k);if(!v)return;
+    if(/\{\d+\}/.test(nk)){var order=[],re='^'+nk.split(/(\{\d+\})/).map(function(p){var m=p.match(/^\{(\d+)\}$/);
+      if(m){order.push(+m[1]);return '(.*?)';}return rx(p);}).join('')+'$';
+      pat.push({re:new RegExp(re),order:order,v:v,len:nk.replace(/\{\d+\}/g,'').length});}
+    else ex[nk]=v;});
+  Object.keys(ex).forEach(function(k){var m=k.match(/^([^A-Za-z0-9{<]+)(.+)$/);if(!m)return;var v=ex[k];
+    var b=m[2],vb=v.indexOf(m[1])===0?norm(v.slice(m[1].length)):null;
+    if(vb&&!Object.prototype.hasOwnProperty.call(ex,b))ex[b]=vb;});
+  pat.sort(function(a,b){return b.len-a.len;});SC[sc]={EX:ex,PAT:pat};});
+function scopeOf(x){var e=x&&x.nodeType===3?x.parentNode:x;var s=e&&e.closest?e.closest('[data-i18n-scope]'):null;return s?s.getAttribute('data-i18n-scope'):null;}
 
-function tr(s){var n=norm(s);if(!n)return null;if(HARVEST)window.__i18nAll.add(n);
-  if(Object.prototype.hasOwnProperty.call(EX,n))return EX[n];
-  for(var i=0;i<PAT.length;i++){var m=n.match(PAT[i].re);if(m){var val={};PAT[i].order.forEach(function(ix,j){var c=m[j+1];
-    val[ix]=Object.prototype.hasOwnProperty.call(EX,norm(c))?EX[norm(c)]:c;});
-    return PAT[i].v.replace(/\{(\d+)\}/g,function(x,d){return d in val?val[d]:x;});}}
+function look(n,ex,pat){
+  if(Object.prototype.hasOwnProperty.call(ex,n))return ex[n];
+  for(var i=0;i<pat.length;i++){var m=n.match(pat[i].re);if(m){var val={};pat[i].order.forEach(function(ix,j){var c=m[j+1],nc=norm(c);
+    val[ix]=Object.prototype.hasOwnProperty.call(ex,nc)?ex[nc]:Object.prototype.hasOwnProperty.call(EX,nc)?EX[nc]:c;});
+    return pat[i].v.replace(/\{(\d+)\}/g,function(x,d){return d in val?val[d]:x;});}}
   return null;}
+function tr(s){var n=norm(s);if(!n)return null;if(HARVEST)window.__i18nAll.add(n);
+  if(CUR&&SC[CUR]){var r=look(n,SC[CUR].EX,SC[CUR].PAT);if(r!==null)return r;}
+  return look(n,EX,PAT);}
 function esc(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function sig(el){var out='',txt=false,tags=false;for(var c=el.firstChild;c;c=c.nextSibling){
   if(c.nodeType===3){out+=c.nodeValue;if(/\S/.test(c.nodeValue))txt=true;}
@@ -57,12 +76,12 @@ function trText(v){var t=tr(v);if(t!==null)return t;var n=norm(v),m=n.match(/^([
     if(hit)return ps.join(sep);}
   return null;}
 
-function attrs(el){if(!el.getAttribute)return;ATTR.forEach(function(a){var v=el.getAttribute(a);if(!v)return;
+function attrs(el){if(!el.getAttribute)return;CUR=scopeOf(el);ATTR.forEach(function(a){var v=el.getAttribute(a);if(!v)return;
   if(a==='placeholder'&&(el.hasAttribute('data-i18n-ph')||el.hasAttribute('data-i18n')))return;
   if(!active){if(HARVEST)tr(v);return;}
   var t=tr(v);if(t&&t!==v){(el.__pmEnAttr=el.__pmEnAttr||{})[a]=v;(el.__pmNlAttr=el.__pmNlAttr||{})[a]=t;el.setAttribute(a,t);changed.add(el);}
   else if(!t)miss(v);});}
-function text(n){var v=n.nodeValue;if(!/\S/.test(v))return;
+function text(n){var v=n.nodeValue;if(!/\S/.test(v))return;CUR=scopeOf(n);
   if(!active){if(HARVEST)trText(v);return;}
   var t=trText(v);
   if(t){var nv=v.match(/^\s*/)[0]+t+v.match(/\s*$/)[0];if(nv!==v){n.__pmEn=v;n.__pmNl=nv;n.nodeValue=nv;changed.add(n);}}
@@ -76,7 +95,7 @@ function visit(n){
   if(n.hasAttribute('data-i18n')||n.hasAttribute('data-i18n-html'))return;
   attrs(n);
   var s=sig(n);
-  if(s&&s.txt&&s.tags){
+  if(s&&s.txt&&s.tags){CUR=scopeOf(n);
     if(!active){if(HARVEST)tr(s.s);return;}
     var t=tr(s.s);if(t){var en=n.innerHTML;n.innerHTML=build(t,n);n.__pmEnHTML=en;n.__pmNlHTML=n.innerHTML;changed.add(n);return;}}
   for(var c=n.firstChild;c;){var nx=c.nextSibling;visit(c);c=nx;}}
@@ -106,10 +125,10 @@ function setLang(l){
 }
 /* Native dialogs are not part of the page, so translate their message directly. */
 ['alert','confirm','prompt'].forEach(function(fn){var orig=window[fn];if(typeof orig!=='function')return;
-  window[fn]=function(msg){var a=[].slice.call(arguments);if(active&&typeof msg==='string'){var t=trText(msg);if(t)a[0]=t;else miss(msg);}
+  window[fn]=function(msg){var a=[].slice.call(arguments);CUR=scopeOf(document.activeElement);if(active&&typeof msg==='string'){var t=trText(msg);if(t)a[0]=t;else miss(msg);}
     else if(HARVEST&&typeof msg==='string')trText(msg);return orig.apply(window,a);};});
 
-window.pmI18n={tr:function(s){var t=trText(s);return t===null?s:t;},setLang:setLang,isNl:function(){return active;},
+window.pmI18n={tr:function(s,scope){CUR=scope||null;var t=trText(s);return t===null?s:t;},setLang:setLang,isNl:function(){return active;},
   rescan:run,keys:function(){return Object.keys(EX).length+PAT.length;}};
 
 function init(){startObs();active=(want()==='nl');document.documentElement.lang=active?'nl':'en';run();}
