@@ -13,7 +13,7 @@ TOURNAMENTS = {
         cta='Request access', cta_note='Parmate approves every organizer. Send a request and we get back to you.',
         feat_title='Everything for the day, in one place',
         feats=[
-            ('Date poll and registration', 'Share one invitation link on WhatsApp. Members pick the dates they can play, then register for the date you fix.'),
+            ('Date poll and registration', 'Share one invitation link by WhatsApp or email. Members pick the dates they can play, then register for the date you fix.'),
             ('WHS handicaps, checked once', 'Playing handicaps per player and tee, for 9 or 18 holes, with an optional maximum handicap for your group. You check and lock them before the round.'),
             ('Flights in a minute', 'Draw the flights, set the tee times and move players where needed. Publish, and everyone sees their tee time in the app.'),
             ('Live scores', 'One scorer per flight, a live leaderboard, closest to the pin and birdies. Results and scorecards right after the last flight.'),
@@ -23,7 +23,7 @@ TOURNAMENTS = {
         steps_title='How you start',
         steps=[
             ('Request access', 'Tell us about your group with the form below. We approve every organizer and help you set up.'),
-            ('Create your group', 'Sign in at organizations.parmate.golf, create your group and share the group code with your members.'),
+            ('Create your group', 'Sign in at organizations.parmate.golf, create your group and share the group code with your members by WhatsApp or email.'),
             ('Plan your first event', 'Members join in the Parmate app under Menu, Tournaments. You send the invitation, and the season starts.'),
         ],
         members_title='What your members need',
@@ -53,7 +53,7 @@ TOURNAMENTS = {
         cta='Toegang aanvragen', cta_note='Parmate keurt elke organisator goed. Stuur een aanvraag, dan nemen we contact met je op.',
         feat_title='Alles voor de wedstrijddag, op één plek',
         feats=[
-            ('Datumprikker en inschrijving', 'Deel één uitnodigingslink in WhatsApp. Leden kiezen de datums waarop ze kunnen en schrijven zich in voor de datum die jij vastzet.'),
+            ('Datumprikker en inschrijving', 'Deel één uitnodigingslink via WhatsApp of email. Leden kiezen de datums waarop ze kunnen en schrijven zich in voor de datum die jij vastzet.'),
             ('WHS handicaps, één keer gecontroleerd', 'Playing handicaps per speler en tee, voor 9 of 18 holes, met een maximale handicap voor je groep als je dat wilt. Jij controleert en zet ze vast voor de ronde.'),
             ('Flights in een minuut', 'Deel de flights in, zet de starttijden en verplaats spelers waar nodig. Publiceer, en iedereen ziet zijn starttijd in de app.'),
             ('Live scores', 'Eén scorer per flight, een live leaderboard, closest to the pin en birdies. Uitslag en scorekaarten direct na de laatste flight.'),
@@ -63,7 +63,7 @@ TOURNAMENTS = {
         steps_title='Zo begin je',
         steps=[
             ('Vraag toegang aan', 'Vertel ons over je groep met het formulier hieronder. We keuren elke organisator goed en helpen je op weg.'),
-            ('Maak je groep aan', 'Log in op organizations.parmate.golf, maak je groep aan en deel de groepscode met je leden.'),
+            ('Maak je groep aan', 'Log in op organizations.parmate.golf, maak je groep aan en deel de groepscode met je leden via WhatsApp of email.'),
             ('Plan je eerste wedstrijd', 'Leden worden lid in de Parmate app via Menu, Toernooien. Jij verstuurt de uitnodiging, en het seizoen begint.'),
         ],
         members_title='Wat je leden nodig hebben',
