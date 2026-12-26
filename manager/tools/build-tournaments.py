@@ -40,7 +40,11 @@ PRE = """/* Parmate player app · Tournaments module (Menu > Tournaments)
 MID = """
 /* The app's own toast instead of the module's (the module's would remove the app's toast element). */
 if (typeof window.showToast === 'function') {
-  window.PMUI.toast = function (msg, err) { window.showToast(msg, err ? 'error' : undefined); };
+  // the app's toast sits outside the Tournaments screen, so translate with the Tournaments texts first
+  window.PMUI.toast = function (msg, err) {
+    if (window.pmI18n && window.pmI18n.isNl && window.pmI18n.isNl()) msg = window.pmI18n.tr(String(msg), 'tournaments');
+    window.showToast(msg, err ? 'error' : undefined);
+  };
 }
 """
 
