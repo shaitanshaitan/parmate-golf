@@ -347,3 +347,22 @@ h1,h2,h3{overflow-wrap:break-word}
 footer a,footer p{overflow-wrap:anywhere}
 .nav .brand{min-width:0}
 .word{display:inline-block;max-width:100%}
+
+/* Parmate Tournaments (organizers): page and homepage teaser */
+.tm-hero{background:var(--chalk);padding:72px 0 64px}
+.tm-hero h1{margin:10px 0 18px}
+.tm-hero .hero-ctas{margin:28px 0 10px}
+.tm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:32px}
+.tm-card{background:var(--chalk);border:1px solid var(--line);border-radius:14px;padding:22px}
+.tm-card h3{margin-bottom:8px}
+.tm-card p{margin:0;line-height:1.55}
+.tm-steps{list-style:none;counter-reset:tm;padding:0;margin:24px 0 0;display:grid;gap:18px}
+.tm-steps li{counter-increment:tm;display:grid;grid-template-columns:40px 1fr;gap:4px 14px}
+.tm-steps li::before{content:counter(tm);grid-row:span 2;width:36px;height:36px;border-radius:50%;background:var(--fairway);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.tm-steps li span{line-height:1.55}
+.tm-teaser{background:var(--paper);padding:96px 0}
+.tm-teaser-box{max-width:760px}
+.tm-teaser .hero-ctas{margin-top:26px;display:flex;flex-wrap:wrap;gap:12px}
+@media (max-width:860px){.tm-grid{grid-template-columns:1fr}.tm-teaser{padding:64px 0}}
+.tm-hero .crumbs a{color:var(--ink-2)}
+.tm-teaser h2{margin-bottom:16px}
