@@ -168,6 +168,14 @@
     },
     /** A draft (never sent) can simply be deleted. */
     deleteDraft: function (gid, eid) { return D.del(E(gid, eid)); },
+    /** May this account start a group? Parmate approves organizers (organizers/{email} in the live project, set by Robbie).
+     *  'approved' | 'unverified' (email not confirmed yet) | 'pending'. The test project and demo mode approve everyone. */
+    organizerStatus: function (user) {
+      if (!window.PM_CONFIG || !window.PM_CONFIG.live) return Promise.resolve('approved');
+      if (!user || !user.email) return Promise.resolve('pending');
+      if (!user.emailVerified) return Promise.resolve('unverified');
+      return D.get('organizers/' + user.email.toLowerCase()).then(function (d) { return d && d.approved !== false ? 'approved' : 'pending'; }, function () { return 'pending'; });
+    },
     /** Delete an event with everything in it (dates, registrations, flights, scores, pins, messages). Organizers only; can't be undone. */
     deleteEvent: function (gid, eid) {
       var subs = ['availability', 'entries', 'flights', 'scores', 'pins', 'feed'];

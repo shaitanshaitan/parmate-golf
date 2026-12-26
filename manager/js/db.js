@@ -122,7 +122,7 @@
     if (app.options.projectId !== window.PM_CONFIG.expectedProjectId) throw new Error('Wrong Firebase project');
     var db = firebase.firestore(), auth = firebase.auth();
     /** named: false when the account has no name yet (for example made in the Firebase console); the pages then ask for it. */
-    function who(u) { return u ? { uid: u.uid, displayName: u.displayName || (u.email || '').split('@')[0], email: u.email, named: !!u.displayName } : null; }
+    function who(u) { return u ? { uid: u.uid, displayName: u.displayName || (u.email || '').split('@')[0], email: u.email, emailVerified: !!u.emailVerified, named: !!u.displayName } : null; }
     function wrap(snap) { return snap.exists ? Object.assign({ _id: snap.id }, snap.data()) : null; }
     function q(c, w) { var r = db.collection(c); return w ? r.where(w[0], w[1], w[2]) : r; }
     function toFs(data) { // {__delete:true} → FieldValue.delete()
@@ -152,6 +152,9 @@
         signInEmail: function (e, p) { return auth.signInWithEmailAndPassword(e, p); },
         signUpEmail: function (e, p, name) { return auth.createUserWithEmailAndPassword(e, p).then(function (c) { return name ? c.user.updateProfile({ displayName: name }) : null; }); },
         setName: function (n) { return auth.currentUser ? auth.currentUser.updateProfile({ displayName: n }) : Promise.resolve(); },
+        sendVerify: function () { return auth.currentUser ? auth.currentUser.sendEmailVerification() : Promise.resolve(); },
+        // after the email link is clicked: fresh token, so the rules see email_verified
+        reload: function () { var u = auth.currentUser; return u ? u.reload().then(function () { return u.getIdToken(true); }).then(function () { return who(auth.currentUser); }) : Promise.resolve(null); },
         signOut: function () { return auth.signOut(); }
       }
     };

@@ -147,18 +147,38 @@
         ? '<p class="muted small" style="margin:0">Demo mode in this browser: type any name.</p><div class="field"><label for="lname">Your name</label><input id="lname" placeholder="e.g. Jan de Vries" autocomplete="name"></div><button class="btn big" id="lgo">Sign in</button>'
         : '<button class="btn sec" id="gGo">Continue with Google</button><div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="email"></div>' +
           '<div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"></div>' +
-          '<button class="btn big" id="eGo">Sign in</button><button class="btn link" id="eNew">No account yet? Create one with this email and password</button>') +
+          '<button class="btn big" id="eGo">Sign in</button>' +
+          '<div class="note col" style="gap:6px"><b>Want to start your own tournament?</b><span class="small">Parmate approves every organizer. Send a request and we get back to you.</span>' +
+          '<a class="btn sec" href="https://parmate.golf/tournaments/#request" target="_blank" rel="noopener">Contact us</a></div>') +
       '</div></div></div>';
   }
   function bindSignIn() {
     if ($('#lgo')) $('#lgo').onclick = function () { var n = $('#lname').value.trim(); if (!n) return U.toast('Type your name first', true); D.auth.signInName(n); };
     if ($('#gGo')) $('#gGo').onclick = function () { D.auth.signInGoogle().catch(U.fail); };
     if ($('#eGo')) $('#eGo').onclick = function () { D.auth.signInEmail($('#em').value.trim(), $('#pw').value).catch(U.authFail); };
-    if ($('#eNew')) $('#eNew').onclick = function () { D.auth.signUpEmail($('#em').value.trim(), $('#pw').value, $('#em').value.split('@')[0]).catch(U.authFail); };
+
   }
   function courseOptions(sel) {
     return S.courseList.map(function (c) { return '<option value="' + esc(c.courseId) + '"' + (c.courseId === sel ? ' selected' : '') + '>' + esc(c.name) + (c.city ? ' · ' + esc(c.city) : '') + '</option>'; }).join('');
   }
+  /** Signed in, no group yet, and not (yet) approved as organizer: nothing to do here but ask. */
+  function vNoAccess() {
+    var a = S.access, mail = S.user && S.user.email ? S.user.email : '';
+    var body = a === 'checking' ? '<p class="muted">Checking your account…</p>'
+      : a === 'unverified' ? '<h1>Confirm your email address</h1><p class="muted" style="margin:0">Before you can start a tournament, confirm <b>' + esc(mail) + '</b>. We send you an email with a link.</p>' +
+          '<div class="row"><button class="btn" id="vfSend">Send the email</button><button class="btn sec" id="vfDone">I clicked the link</button></div>'
+      : '<h1>Your account is not approved as organizer yet</h1><p class="muted" style="margin:0">Signed in as <b>' + esc(mail) + '</b>. Parmate approves every organizer before they can start a tournament. Already sent a request? We get back to you by email.</p>' +
+          '<div class="row"><a class="btn" href="https://parmate.golf/tournaments/#request" target="_blank" rel="noopener">Request access</a><button class="btn sec" id="acAgain">Check again</button></div>' +
+          '<p class="small muted" style="margin:0">Helping out in an existing group? Join it in the Parmate app with the group code, then ask its owner to make you organizer or helper under Group settings. You see the group here after that.</p>';
+    return '<header class="m-top"><div class="m-brand"><b>Parmate</b><span class="m-badge">Manager</span></div><button class="btn sec" id="signOut" style="min-height:34px">Sign out</button></header>' +
+      '<main style="max-width:720px;margin:0 auto;padding:28px 24px" class="col"><div class="card col">' + body + '</div></main>';
+  }
+  function bindNoAccess() {
+    if ($('#vfSend')) $('#vfSend').onclick = function () { this.disabled = true; D.auth.sendVerify().then(function () { U.toast('Email sent. Click the link in it, then come back here.'); }).catch(U.fail); };
+    if ($('#vfDone')) $('#vfDone').onclick = function () { D.auth.reload().then(function (u) { if (u) S.user = Object.assign({}, S.user, u); checkAccess(); }).catch(U.fail); };
+    if ($('#acAgain')) $('#acAgain').onclick = checkAccess;
+  }
+  function checkAccess() { S.access = 'checking'; render(); M.organizerStatus(S.user).then(function (a) { S.access = a; render(); }); }
   function vCreate() {
     return U.testbar() + '<header class="m-top"><div class="m-brand"><b>Parmate</b><span class="m-badge">Manager</span></div><button class="btn sec" id="signOut" style="min-height:34px">Sign out</button></header>' +
       '<main style="max-width:900px;margin:0 auto;padding:28px 24px" class="col"><h1>Create your group</h1><p class="muted" style="margin:0">A group is the people you play with every month. You set it up once.</p>' +
@@ -1170,7 +1190,11 @@
       var app = $('#app'), act = document.activeElement, focus = act && act.id, selS = act && act.selectionStart, selE = act && act.selectionEnd;
       if (!S.user) { if (!$('#lgo, #eGo')) { app.innerHTML = vSignIn(); bindSignIn(); } return; } // drawn once, so typed text is never lost
       function keepTyped() { Object.keys(dirty).forEach(function (id) { var el = document.getElementById(id); if (el && el.value !== dirty[id]) el.value = dirty[id]; }); }
-      if (S.route === 'create' || !S.gid) { app.innerHTML = vCreate(); bindCreate(); bindCommon(); keepTyped(); if (focus && $('#' + focus)) $('#' + focus).focus(); return; }
+      if (S.route === 'create' || !S.gid) {
+        if (S.access == null) { checkAccess(); return; }
+        if (S.access !== 'approved') { app.innerHTML = vNoAccess(); bindNoAccess(); bindCommon(); return; }
+        app.innerHTML = vCreate(); bindCreate(); bindCommon(); keepTyped(); if (focus && $('#' + focus)) $('#' + focus).focus(); return;
+      }
       if (isHelper() && (/^event/.test(S.route) || S.route === 'league/setup' || S.route === 'league/new')) { go('live'); return; }
       var v = VIEWS[S.route] || (S.route.indexOf('round/') === 0 ? [vRound, function () {}] : S.route.indexOf('league') === 0 && window.PMAdminLeague ? [window.PMAdminLeague.view, window.PMAdminLeague.bind] : VIEWS.home); app.innerHTML = v[0](); v[1](); bindCommon(); if (isHelper()) helperTrim(app);
       keepTyped();
@@ -1215,6 +1239,7 @@
   M.courses().then(function (l) { S.courseList = l; render(); });
   D.auth.onChange(function (u) {
     S.user = u; clear(S.unsubG); clear(S.unsubE);
+    S.access = null; // checked again for every account
     if (u) { if (S.route === 'create') S.route = 'home'; loadGroups(); } else render();
   });
   window.PMAdminState = S; // for tests
