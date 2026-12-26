@@ -147,18 +147,38 @@
         ? '<p class="muted small" style="margin:0">Demo mode in this browser: type any name.</p><div class="field"><label for="lname">Your name</label><input id="lname" placeholder="e.g. Jan de Vries" autocomplete="name"></div><button class="btn big" id="lgo">Sign in</button>'
         : '<button class="btn sec" id="gGo">Continue with Google</button><div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="email"></div>' +
           '<div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"></div>' +
-          '<button class="btn big" id="eGo">Sign in</button><button class="btn link" id="eNew">No account yet? Create one with this email and password</button>') +
+          '<button class="btn big" id="eGo">Sign in</button>' +
+          '<div class="note col" style="gap:6px"><b>Want to start your own tournament?</b><span class="small">Parmate approves every organizer. Send a request and we get back to you.</span>' +
+          '<a class="btn sec" href="https://parmate.golf/tournaments/#request" target="_blank" rel="noopener">Contact us</a></div>') +
       '</div></div></div>';
   }
   function bindSignIn() {
     if ($('#lgo')) $('#lgo').onclick = function () { var n = $('#lname').value.trim(); if (!n) return U.toast('Type your name first', true); D.auth.signInName(n); };
     if ($('#gGo')) $('#gGo').onclick = function () { D.auth.signInGoogle().catch(U.fail); };
     if ($('#eGo')) $('#eGo').onclick = function () { D.auth.signInEmail($('#em').value.trim(), $('#pw').value).catch(U.authFail); };
-    if ($('#eNew')) $('#eNew').onclick = function () { D.auth.signUpEmail($('#em').value.trim(), $('#pw').value, $('#em').value.split('@')[0]).catch(U.authFail); };
+
   }
   function courseOptions(sel) {
     return S.courseList.map(function (c) { return '<option value="' + esc(c.courseId) + '"' + (c.courseId === sel ? ' selected' : '') + '>' + esc(c.name) + (c.city ? ' · ' + esc(c.city) : '') + '</option>'; }).join('');
   }
+  /** Signed in, no group yet, and not (yet) approved as organizer: nothing to do here but ask. */
+  function vNoAccess() {
+    var a = S.access, mail = S.user && S.user.email ? S.user.email : '';
+    var body = a === 'checking' ? '<p class="muted">Checking your account…</p>'
+      : a === 'unverified' ? '<h1>Confirm your email address</h1><p class="muted" style="margin:0">Before you can start a tournament, confirm <b>' + esc(mail) + '</b>. We send you an email with a link.</p>' +
+          '<div class="row"><button class="btn" id="vfSend">Send the email</button><button class="btn sec" id="vfDone">I clicked the link</button></div>'
+      : '<h1>Your account is not approved as organizer yet</h1><p class="muted" style="margin:0">Signed in as <b>' + esc(mail) + '</b>. Parmate approves every organizer before they can start a tournament. Already sent a request? We get back to you by email.</p>' +
+          '<div class="row"><a class="btn" href="https://parmate.golf/tournaments/#request" target="_blank" rel="noopener">Request access</a><button class="btn sec" id="acAgain">Check again</button></div>' +
+          '<p class="small muted" style="margin:0">Helping out in an existing group? Join it in the Parmate app with the group code, then ask its owner to make you organizer or helper under Group settings. You see the group here after that.</p>';
+    return '<header class="m-top"><div class="m-brand"><b>Parmate</b><span class="m-badge">Manager</span></div><button class="btn sec" id="signOut" style="min-height:34px">Sign out</button></header>' +
+      '<main style="max-width:720px;margin:0 auto;padding:28px 24px" class="col"><div class="card col">' + body + '</div></main>';
+  }
+  function bindNoAccess() {
+    if ($('#vfSend')) $('#vfSend').onclick = function () { this.disabled = true; D.auth.sendVerify().then(function () { U.toast('Email sent. Click the link in it, then come back here.'); }).catch(U.fail); };
+    if ($('#vfDone')) $('#vfDone').onclick = function () { D.auth.reload().then(function (u) { if (u) S.user = Object.assign({}, S.user, u); checkAccess(); }).catch(U.fail); };
+    if ($('#acAgain')) $('#acAgain').onclick = checkAccess;
+  }
+  function checkAccess() { S.access = 'checking'; render(); M.organizerStatus(S.user).then(function (a) { S.access = a; render(); }); }
   function vCreate() {
     return U.testbar() + '<header class="m-top"><div class="m-brand"><b>Parmate</b><span class="m-badge">Manager</span></div><button class="btn sec" id="signOut" style="min-height:34px">Sign out</button></header>' +
       '<main style="max-width:900px;margin:0 auto;padding:28px 24px" class="col"><h1>Create your group</h1><p class="muted" style="margin:0">A group is the people you play with every month. You set it up once.</p>' +
@@ -252,7 +272,7 @@
     var next = S.events.filter(function (e) { return ['draft', 'poll', 'open', 'live'].indexOf(e.status) >= 0; });
     if (ev && next.indexOf(ev) < 0) ev = null;
     if (!ev) evCard = '<h2>Next event</h2>' + (next.length ? next.map(function (e) { return '<div class="row" style="justify-content:space-between"><span><b style="font-weight:500">' + esc(e.name) + '</b> <span class="small muted">' + STATUS_LABEL[e.status] + '</span></span><button class="btn sec" data-selev="' + e._id + '">Open</button></div>'; }).join('')
-        : '<p class="muted" style="margin:0">No event planned.</p>') + '<a class="btn" href="#event/new" style="align-self:flex-start">+ New event</a>';
+        : '<p class="muted" style="margin:0">No event planned.</p>') + '<button class="btn" data-choose="new" style="align-self:flex-start">+ New event</button>';
     else {
       var label = { draft: 'Draft · step 1', poll: 'Date poll open', open: 'Registration open', live: 'Round live' }[ev.status];
       var answered = S.avail.length, ins = S.entries.filter(function (e) { return e.answer === 'in'; }).length;
@@ -270,7 +290,7 @@
     return shell('<div class="m-head"><div class="row" style="gap:14px">' + (g.logo ? '<img src="' + esc(g.logo) + '" alt="' + esc(g.name) + ' logo" style="width:56px;height:56px;border-radius:12px;object-fit:cover;background:#fff">' : '') +
       '<div><h1>' + esc(g.name) + '</h1><p class="muted" style="margin:6px 0 0">' + esc(g.courseName) + ' · ' + approved.length + ' members</p></div></div>' +
       '<div class="card row" style="padding:10px 14px"><div><div class="small muted">Group code</div><div style="font:700 22px Inter,sans-serif;letter-spacing:.18em">' + esc(g.code) + '</div></div>' +
-      '<button class="btn sec" id="newCode">New code</button><button class="btn sec" id="copyMsg">Copy invite</button></div></div>' +
+      '<button class="btn sec" id="newCode">New code</button><button class="btn sec" id="copyMsg">Copy invite</button><button class="btn sec" id="mailCode">Email invite</button></div></div>' +
       '<div class="grid"><section class="card col">' + evCard + '</section>' + leagueCard() + currentEvents() +
       '<section class="card col"><div class="row" style="justify-content:space-between"><h2>Join requests</h2><span class="pill dark">' + pending.length + '</span></div>' +
       (pending.length ? pending.map(function (m) {
@@ -289,9 +309,9 @@
     document.querySelectorAll('[data-approve]').forEach(function (b) { b.onclick = function () { M.setMemberStatus(S.gid, b.dataset.approve, 'approved').then(function () { U.toast('Approved'); }).catch(U.fail); }; });
     document.querySelectorAll('[data-decline]').forEach(function (b) { b.onclick = function () { M.setMemberStatus(S.gid, b.dataset.decline, 'declined').catch(U.fail); }; });
     if ($('#newCode')) $('#newCode').onclick = function () { if (confirm('Make a new group code? The old code stops working; approved members stay in.')) M.newCode(S.gid, S.group).then(function (c) { U.toast('New code ' + c); }).catch(U.fail); };
-    if ($('#copyMsg')) $('#copyMsg').onclick = function () {
-      copyText('Join ' + S.group.name + ' in Parmate: open play.parmate.golf, go to Menu › Tournaments and enter code ' + S.group.code + '.', 'Invite copied');
-    };
+    var codeInvite = function () { return 'Join ' + S.group.name + ' in Parmate: open play.parmate.golf, go to Menu › Tournaments and enter code ' + S.group.code + '.'; };
+    if ($('#copyMsg')) $('#copyMsg').onclick = function () { copyText(codeInvite(), 'Invite copied'); };
+    if ($('#mailCode')) $('#mailCode').onclick = function () { openMail('Join ' + S.group.name + ' in Parmate', codeInvite()); };
   }
 
   var playedCache = null;
@@ -364,6 +384,9 @@
   }
   function evLink() { return M.eventLink(S.gid, S.ev._id); }
   function waUrl(text) { return 'https://wa.me/?text=' + encodeURIComponent(text); }
+  /** The organizer's own mail app with the invitation filled in; they add the members' addresses (best in Bcc). */
+  function mailUrl(subject, text) { return 'mailto:?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(text); }
+  function openMail(subject, text) { location.href = mailUrl(subject, text); }
   function copyText(t, okMsg) {
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { U.toast(okMsg || 'Copied'); }, function () { prompt('Copy this text', t); });
   }
@@ -495,10 +518,10 @@
       '<div class="chips">' + dates.map(function (d) { return '<span class="dchip">' + U.fmtDate(d) + '<button data-undate="' + d + '" aria-label="Remove ' + U.fmtDate(d) + '">×</button></span>'; }).join('') + '</div>' +
       '<div class="field" style="max-width:280px"><label for="evAnswer">Answer by</label><input id="evAnswer" placeholder="e.g. Fri 8 Jan, 20:00" value="' + esc(ev.answerBy || '') + '"></div></div></div></section>' +
       '<section class="card col"><div class="row" style="justify-content:space-between"><h2>Invitation</h2>' + (sent ? '<span class="pill">Sent to ' + approved.length + ' members</span>' : '<span class="pill grey">Not sent yet</span>') + '</div>' +
-      '<div class="grid" style="align-items:start"><div class="field"><label for="evMsg">Message (also used for WhatsApp)</label><textarea id="evMsg" rows="5">' + esc(inviteMsg(ev)) + '</textarea>' +
+      '<div class="grid" style="align-items:start"><div class="field"><label for="evMsg">Message (also used for WhatsApp and email)</label><textarea id="evMsg" rows="5">' + esc(inviteMsg(ev)) + '</textarea>' +
       '<span class="small muted">The link is added at the end: ' + esc(evLink()) + '</span></div>' +
       '<div class="col" style="gap:10px"><button class="btn ' + (sent ? 'sec' : '') + '" id="evSend"' + (dates.length ? '' : ' disabled') + '>' + (sent ? 'Send invitation again' : 'Send invitation') + '</button>' +
-      '<button class="btn ' + (sent ? '' : 'sec') + '" id="evWa"' + (dates.length ? '' : ' disabled') + '>' + WA_ICON + 'Share on WhatsApp</button><button class="btn sec" id="evCopy">Copy link</button>' +
+      '<button class="btn ' + (sent ? '' : 'sec') + '" id="evWa"' + (dates.length ? '' : ' disabled') + '>' + WA_ICON + 'Share on WhatsApp</button><button class="btn sec" id="evMail"' + (dates.length ? '' : ' disabled') + '>Share by email</button><button class="btn sec" id="evCopy">Copy link</button>' +
       '<p class="small muted" style="margin:0">The link opens the Parmate app on this date poll. Members sign in once; every answer is saved under their own name.</p></div></div></section>' +
       '<section class="card col"><div class="row" style="justify-content:space-between"><h2>3 Availability</h2><span class="muted small">' + S.avail.length + ' of ' + approved.length + ' answered' + (none ? ' · ' + none + ' gave no dates' : '') + ' · updates live</span></div>' +
       (ev.date ? '<div class="ok row" style="justify-content:space-between"><span>Picked date: <b>' + U.fmtDate(ev.date) + '</b> · ' + (counts[ev.date] || 0) + ' members can play. Pick another date below to change it.</span><a class="btn" href="#event/open">Continue to step 3</a></div>' : '') +
@@ -533,7 +556,7 @@
         ['Registration', (ev.closesAt ? 'Closes ' + esc(ev.closesAt) : 'No closing time set') + ' · no answer counts as not in'], ['Sent to', 'All ' + approved.length + ' approved members, with a notification']]) + '</section>' +
       '<section class="card col"><h2>Notification</h2><div class="msgbox">' + esc(fixedMsg(ev)) + '<br><span style="color:var(--brand)">' + esc(evLink()) + '</span></div>' +
       '<div class="row" style="justify-content:flex-end">' + (opened ? '' : '<button class="btn sec" id="evSave3">Save draft</button>') +
-      '<button class="btn sec" id="evWa3">' + WA_ICON + 'Share on WhatsApp</button>' +
+      '<button class="btn sec" id="evWa3">' + WA_ICON + 'Share on WhatsApp</button><button class="btn sec" id="evMail3">Share by email</button>' +
       (opened ? '' : '<button class="btn" id="evOpen">Open registration and notify</button>') + '</div></section>' +
       (opened ? '<div class="row" style="justify-content:flex-end"><a class="btn" href="#players">Go to players</a></div>' : '');
   }
@@ -596,6 +619,9 @@
       saveMsg().then(function () { return M.sendInvitation(gid, eid, Object.assign({}, ev, { answerBy: $('#evAnswer').value.trim() })); })
         .then(function () { clean('evMsg'); U.toast('Invitation sent to ' + approvedMembers().length + ' members'); }).catch(U.fail);
     };
+    if ($('#evMail')) $('#evMail').onclick = function () {
+      saveMsg().then(function () { clean('evMsg'); openMail(ev.name + ': which dates can you play?', withLink(msg())); });
+    };
     if ($('#evWa')) $('#evWa').onclick = function () {
       saveMsg().then(function () { clean('evMsg'); window.open(waUrl(withLink(msg())), '_blank', 'noopener'); });
     };
@@ -614,6 +640,7 @@
     if ($('#evClose') && ['open', 'live', 'done'].indexOf(ev.status) >= 0) $('#evClose').onchange = function () { upd({ closesAt: this.value.trim() }, 'Saved').then(cleanAll); };
     if ($('#evDate')) $('#evDate').onchange = function () { if (this.value) upd({ date: this.value }).then(function () { clean('evDate'); }); };
     if ($('#evWa3')) $('#evWa3').onclick = function () { window.open(waUrl(fixedMsg(Object.assign({}, ev, collect3())) + '\n' + evLink()), '_blank', 'noopener'); };
+    if ($('#evMail3')) $('#evMail3').onclick = function () { openMail(ev.name + ': registration is open', fixedMsg(Object.assign({}, ev, collect3())) + '\n' + evLink()); };
     if ($('#evOpen')) $('#evOpen').onclick = function () {
       var p = collect3(); if (!p.date) return U.toast('Pick a date first', true);
       M.updateEvent(gid, eid, Object.assign(p, { status: 'open' })).then(function () {
@@ -1170,7 +1197,11 @@
       var app = $('#app'), act = document.activeElement, focus = act && act.id, selS = act && act.selectionStart, selE = act && act.selectionEnd;
       if (!S.user) { if (!$('#lgo, #eGo')) { app.innerHTML = vSignIn(); bindSignIn(); } return; } // drawn once, so typed text is never lost
       function keepTyped() { Object.keys(dirty).forEach(function (id) { var el = document.getElementById(id); if (el && el.value !== dirty[id]) el.value = dirty[id]; }); }
-      if (S.route === 'create' || !S.gid) { app.innerHTML = vCreate(); bindCreate(); bindCommon(); keepTyped(); if (focus && $('#' + focus)) $('#' + focus).focus(); return; }
+      if (S.route === 'create' || !S.gid) {
+        if (S.access == null) { checkAccess(); return; }
+        if (S.access !== 'approved') { app.innerHTML = vNoAccess(); bindNoAccess(); bindCommon(); return; }
+        app.innerHTML = vCreate(); bindCreate(); bindCommon(); keepTyped(); if (focus && $('#' + focus)) $('#' + focus).focus(); return;
+      }
       if (isHelper() && (/^event/.test(S.route) || S.route === 'league/setup' || S.route === 'league/new')) { go('live'); return; }
       var v = VIEWS[S.route] || (S.route.indexOf('round/') === 0 ? [vRound, function () {}] : S.route.indexOf('league') === 0 && window.PMAdminLeague ? [window.PMAdminLeague.view, window.PMAdminLeague.bind] : VIEWS.home); app.innerHTML = v[0](); v[1](); bindCommon(); if (isHelper()) helperTrim(app);
       keepTyped();
@@ -1215,6 +1246,7 @@
   M.courses().then(function (l) { S.courseList = l; render(); });
   D.auth.onChange(function (u) {
     S.user = u; clear(S.unsubG); clear(S.unsubE);
+    S.access = null; // checked again for every account
     if (u) { if (S.route === 'create') S.route = 'home'; loadGroups(); } else render();
   });
   window.PMAdminState = S; // for tests
