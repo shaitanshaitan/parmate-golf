@@ -9,6 +9,7 @@ rules_version = '2';
 // Added (24 Dec 2026): Parmate Tournaments, groups/{gid}/... and groupCodes/{code} (block at the end).
 // Changed (24 Dec 2026, manager release): helpers limited to the day itself (entries, flights, correctedAt).
 // Changed (24 Dec 2026): organizers can delete scores, so a whole event can be deleted.
+// Changed (26 Dec 2026): only organizers approved by Parmate (organizers/{email}) can start a group.
 // Everything else unchanged from your tightened ruleset.
 // Test in the Rules Playground before Publish.
 // ─────────────────────────────────────────────────────────────────────────
@@ -229,10 +230,23 @@ service cloud.firestore {
       allow delete: if tmSignedIn() && grpOrganizer(resource.data.groupId);
     }
 
+    // Approved organizers: one document per email address (lowercase), e.g. organizers/jan@example.com { approved: true }.
+    // Created and removed only in the Firebase console. A signed in player can read only their own entry.
+    function tmApprovedOrganizer() {
+      return request.auth.token.email is string && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/organizers/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/organizers/$(request.auth.token.email.lower())).data.get('approved', true) == true;
+    }
+    match /organizers/{email} {
+      allow get: if tmSignedIn() && request.auth.token.email is string && request.auth.token.email.lower() == email;
+      allow list, write: if false;
+    }
+
     match /groups/{gid} {
       allow get: if grpCanSee(gid) || (tmSignedIn() && exists(grpMemberPath(gid)) && get(grpMemberPath(gid)).data.uid == tmMe());
       allow list: if tmSignedIn() && tmMe() in resource.data.adminUids;
-      allow create: if tmSignedIn() && request.resource.data.ownerUid == tmMe()
+      // Only organizers approved by Parmate start a group (organizers/{email}, added by Robbie in the console).
+      allow create: if tmSignedIn() && tmApprovedOrganizer() && request.resource.data.ownerUid == tmMe()
                     && request.resource.data.admins[tmMe()] == 'owner' && tmMe() in request.resource.data.adminUids;
       // Organizers edit the group profile (name, description, logo, home course, handicap cap); only the owner changes admins.
       allow update: if grpOrganizer(gid) && request.resource.data.ownerUid == resource.data.ownerUid
