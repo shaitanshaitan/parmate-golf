@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "forms.html" import organizer_form %}
+{% block main %}
+<section class="sec tm-hero" aria-labelledby="tm-title">
+  <div class="wrap narrow">
+    <nav class="crumbs" aria-label="{{ t.crumbs }}"><a href="{{ t.home }}">Parmate</a></nav>
+    <h1 id="tm-title">{{ tm.h1 }}</h1>
+    <p class="lede">{{ tm.lede }}</p>
+    <div class="hero-ctas"><a class="btn btn-gold" href="#request">{{ tm.cta }}</a></div>
+    <p class="fine">{{ tm.cta_note }}</p>
+  </div>
+</section>
+
+<section class="sec" id="features" aria-labelledby="feat-title">
+  <div class="wrap">
+    <h2 id="feat-title">{{ tm.feat_title }}</h2>
+    <div class="tm-grid">
+      {% for f in tm.feats %}<div class="tm-card"><h3>{{ f[0] }}</h3><p>{{ f[1] }}</p></div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="sec courses" id="request" aria-labelledby="steps-title">
+  <div class="wrap">
+    <div>
+      <h2 id="steps-title">{{ tm.steps_title }}</h2>
+      <ol class="tm-steps">
+        {% for s in tm.steps %}<li><b>{{ s[0] }}</b><span>{{ s[1] }}</span></li>
+        {% endfor %}
+      </ol>
+      <h3 style="margin-top:32px">{{ tm.members_title }}</h3>
+      <p>{{ tm.members_p }}</p>
+      <p><a href="https://play.parmate.golf/">{{ tm.open_app }}</a></p>
+    </div>
+    {{ organizer_form(t, tm) }}
+  </div>
+</section>
+{% endblock %}

@@ -36,6 +36,49 @@
 </form>
 {%- endmacro %}
 
+{% macro organizer_form(t, tm) -%}
+<form class="req" name="organizer-request" data-toast="{{ tm.f_toast }}" method="POST" action="{{ t.tournaments_path }}?sent=organizer-request#request" data-netlify="true" data-ajax netlify-honeypot="bot-field" novalidate>
+  <input type="hidden" name="form-name" value="organizer-request">
+  <input type="hidden" name="subject" value="Parmate organizer request">
+  <input type="hidden" name="language" value="{{ t.lang }}">
+  <p hidden><label>Leave this empty <input name="bot-field" tabindex="-1" autocomplete="off"></label></p>
+  <div class="form-fields">
+    <h3>{{ tm.f_title }}</h3>
+    <p class="muted">{{ tm.f_lede }}</p>
+    <div class="field">
+      <label for="or-name">{{ tm.f_name }}</label>
+      <input id="or-name" name="name" autocomplete="name" placeholder="{{ tm.f_name_ph }}" data-required>
+      <div class="err">{{ tm.f_name_err }}</div>
+    </div>
+    <div class="field">
+      <label for="or-email">{{ tm.f_email }} <span>{{ tm.f_email_note }}</span></label>
+      <input id="or-email" name="email" type="email" autocomplete="email" placeholder="{{ t.email_ph }}" data-required>
+      <div class="err">{{ tm.f_email_err }}</div>
+    </div>
+    <div class="field">
+      <label for="or-group">{{ tm.f_group }}</label>
+      <input id="or-group" name="group" autocomplete="organization" placeholder="{{ tm.f_group_ph }}" data-required>
+      <div class="err">{{ tm.f_group_err }}</div>
+    </div>
+    <div class="field">
+      <label for="or-size">{{ tm.f_size }} <span>{{ t.optional }}</span></label>
+      <input id="or-size" name="players" inputmode="numeric" autocomplete="off" placeholder="{{ tm.f_size_ph }}">
+    </div>
+    <div class="field">
+      <label for="or-msg">{{ tm.f_msg }} <span>{{ t.optional }}</span></label>
+      <textarea id="or-msg" name="message" placeholder="{{ tm.f_msg_ph }}"></textarea>
+    </div>
+    <button class="btn btn-green" type="submit">{{ tm.f_send }}</button>
+    <p class="form-err" role="alert">{{ tm.f_fail }} <a href="mailto:info@parmate.golf">info@parmate.golf</a>.</p>
+  </div>
+  <div class="sent" role="status" tabindex="-1">
+    <h3>{{ tm.f_thanks }}</h3>
+    <p>{{ tm.f_thanks_1 }} <strong data-echo="group">{{ tm.f_your_group }}</strong> {{ tm.f_thanks_2 }}</p>
+    <button type="button" class="link-btn again">{{ tm.f_again }}</button>
+  </div>
+</form>
+{%- endmacro %}
+
 {% macro newsletter(t, id='newsletter') -%}
 <section class="news" id="{{ id }}" aria-labelledby="{{ id }}-title">
   <div class="wrap">
