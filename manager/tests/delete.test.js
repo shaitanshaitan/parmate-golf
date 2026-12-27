@@ -18,6 +18,13 @@ function ok(c, m) { if (!c) throw new Error('FAIL: ' + m); console.log('  ✓ ' 
     PMDB.set('groups/' + gid + '/events/evlive/entries/x1', { name: 'X', answer: 'in' }), PMDB.set('groups/' + gid + '/events/evlive/scores/x1', { h: { 1: 4 } })]), g);
   await A.waitForSelector('[data-delev="e:evlive"]');
   ok((await A.innerText('body')).includes('Current events'), 'Group home lists the current events');
+  await A.click('[data-openev="evlive"]'); await A.waitForFunction(() => location.hash === '#live' && PMAdminState.ev && PMAdminState.ev._id === 'evlive');
+  ok(true, 'Open on a live event goes to Live round with that event');
+  const dr = await A.evaluate(() => PMAdminState.events.find(e => e.status === 'draft')._id);
+  await A.goto(BASE + '?local=1#home'); await A.waitForSelector('[data-openev="' + dr + '"]'); await A.click('[data-openev="' + dr + '"]');
+  await A.waitForFunction(id => /^#event/.test(location.hash) && PMAdminState.ev && PMAdminState.ev._id === id, dr);
+  ok(true, 'Open on a draft goes to Event: dates and setup with that event');
+  await A.goto(BASE + '?local=1#home'); await A.waitForSelector('[data-delev="e:evlive"]');
   const draft = await A.evaluate(() => PMAdminState.events.find(e => e.status === 'draft')._id);
   await A.click('[data-delev="e:' + draft + '"]'); await A.waitForSelector('#delYes');
   ok(!(await A.innerText('#delT')).includes('active'), 'a draft gets the plain check');
