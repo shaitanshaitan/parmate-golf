@@ -220,7 +220,7 @@
     var canDel = S.group && S.group.admins && ['owner', 'organizer'].indexOf(S.group.admins[S.user.uid]) >= 0;
     function row(kind, id, name, label, active) {
       return '<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding-top:10px"><span><b style="font-weight:500">' + esc(name) + '</b> <span class="pill ' + (active ? 'gold' : 'grey') + '">' + label + '</span></span>' +
-        '<span class="row" style="gap:8px"><button class="btn sec" ' + (kind === 'e' ? 'data-selev="' + id + '"' : 'data-lgopen="' + id + '"') + '>Open</button>' +
+        '<span class="row" style="gap:8px"><button class="btn sec" ' + (kind === 'e' ? 'data-openev="' + id + '"' : 'data-lgopen="' + id + '"') + '>Open</button>' +
         (canDel ? '<button class="btn danger" data-delev="' + kind + ':' + id + '">Delete</button>' : '') + '</span></div>';
     }
     return '<section class="card col"><h2>Current events</h2>' +
@@ -1230,6 +1230,11 @@
       selectEvent(v); if (lgMode()) go('event');
     };
     document.querySelectorAll('[data-selev]').forEach(function (b) { b.onclick = function () { selectEvent(b.dataset.selev); }; });
+    // Open from Current events: select the event and go to the page for where it stands
+    document.querySelectorAll('[data-openev]').forEach(function (b) { b.onclick = function () {
+      var ev = S.events.filter(function (e) { return e._id === b.dataset.openev; })[0]; if (!ev) return;
+      selectEvent(ev._id); go(ev.status === 'live' ? 'live' : ev.status === 'open' ? 'players' : 'event');
+    }; });
     document.querySelectorAll('[data-choose]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); S.choose = b.dataset.choose; render(); }; });
     if ($('#chClose')) $('#chClose').onclick = function () { S.choose = null; render(); };
     if ($('#chBg')) $('#chBg').onclick = function (e) { if (e.target.id === 'chBg') { S.choose = null; render(); } };
