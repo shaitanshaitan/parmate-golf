@@ -30,7 +30,7 @@ HOME_PATH = {'en': '/', 'nl': '/nl/'}
 SWITCH = {'en': dict(lang='nl', short='NL', label='Nederlands'), 'nl': dict(lang='en', short='EN', label='English')}
 MONTHS_NL = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december']
 
-INSTAGRAM = 'https://www.instagram.com/play.parmate.golf/'
+INSTAGRAM = 'https://www.instagram.com/parmate.golf/'
 
 ORG = {
     "@type": "Organization", "@id": SITE + "/#org", "name": "The Ninth Tee", "url": SITE + "/",
