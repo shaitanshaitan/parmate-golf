@@ -6,7 +6,7 @@
 //
 // Privacy: only a total per link per day is stored (Firestore: growth_counts/<date>).
 // No cookie, IP address, device data or other visitor data is read into storage.
-// Counting must never block a visitor: if it fails or is slow, the redirect still happens.
+// Counting never holds up a visitor: the redirect is sent first, the total is saved after it.
 //
 // Uses FIREBASE_SERVICE_ACCOUNT, the same variable as the Mollie functions.
 import admin from 'firebase-admin';
@@ -29,15 +29,14 @@ async function count(name) {
     .set({ [name]: admin.firestore.FieldValue.increment(1) }, { merge: true });
 }
 
-export default async function handler(req, _context, countFn = count) {
+export default async function handler(req, context, countFn = count) {
   const path = new URL(req.url).pathname.replace(/\/+$/, '');
   const [name, target] = LINKS[path] || LINKS['/ig'];
   if (isPerson(req)) {
-    try {
-      await Promise.race([countFn(name), new Promise((r) => setTimeout(r, 1500))]);
-    } catch (e) {
-      console.error('Link not counted:', e.message);
-    }
+    // Send the visitor on right away; Netlify keeps the function alive until the count is saved.
+    const saving = countFn(name).catch((e) => console.error('Link not counted:', e.message));
+    if (context && context.waitUntil) context.waitUntil(saving);
+    else await saving;
   }
   return new Response(null, { status: 302, headers: { Location: target, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
 }
