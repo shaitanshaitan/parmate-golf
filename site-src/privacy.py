@@ -23,6 +23,7 @@ PRIVACY = {
 <p>Every newsletter has an unsubscribe link, or email us and we remove you. You can ask to see, correct or delete your data, or object to its use, at <a href="mailto:legal@theninthtee.eu">legal@theninthtee.eu</a>. You can also complain to the Dutch data protection authority, the Autoriteit Persoonsgegevens.</p>
 <h2>Cookies</h2>
 <p>This website sets no tracking or advertising cookies. Fonts are loaded from Google Fonts and photos from Unsplash.</p>
+<p>We keep daily totals of how often our Instagram links are opened and how many app accounts are created. These totals contain no IP address, name or other information about you.</p>
 <h2>The app</h2>
 <p>For your account, rounds, payments and everything else in the app, see the <a href="https://play.parmate.golf/privacy.html">Parmate app privacy policy</a>.</p>'''),
 'nl': dict(
@@ -46,6 +47,7 @@ PRIVACY = {
 <p>Elke nieuwsbrief heeft een afmeldlink, of mail ons en we halen je van de lijst. Je kunt vragen om je gegevens in te zien, te verbeteren of te verwijderen, of bezwaar maken tegen het gebruik ervan, via <a href="mailto:legal@theninthtee.eu">legal@theninthtee.eu</a>. Je kunt ook een klacht indienen bij de Autoriteit Persoonsgegevens.</p>
 <h2>Cookies</h2>
 <p>Deze website plaatst geen tracking of advertentiecookies. Lettertypes worden geladen van Google Fonts en foto’s van Unsplash.</p>
+<p>We houden per dag bij hoe vaak onze Instagram links worden geopend en hoeveel accounts er in de app bijkomen. In die totalen staan geen IP-adres, naam of andere gegevens over jou.</p>
 <h2>De app</h2>
 <p>Voor je account, rondes, betalingen en alles in de app, zie het <a href="https://play.parmate.golf/privacy.html">privacybeleid van de Parmate app</a>.</p>'''),
 }
