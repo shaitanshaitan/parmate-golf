@@ -42,4 +42,5 @@ export default async function handler(req, _context, countFn = count) {
   return new Response(null, { status: 302, headers: { Location: target, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
 }
 
-export const config = { path: Object.keys(LINKS) };
+// Netlify reads this without running the file, so the paths must be written out literally.
+export const config = { path: ['/ig', '/ig-toernooi'] };
