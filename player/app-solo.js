@@ -211,7 +211,7 @@ function soloRenderSetup(scr) {
     wrap.innerHTML = opts.length ? opts.map(function (t) {
       var on = cur && t.label === cur.label;
       return '<button class="tee-btn' + (on ? ' active' : '') + '" type="button" data-tee="' + String(t.label).replace(/"/g, '&quot;') + '">' +
-             '<span class="tee-dot ' + soloTeeDot(t.label) + '"></span>' + t.label + '</button>';
+             '<span class="tee-dot ' + soloTeeDot(t.label) + '"></span>' + esc(t.label) + '</button>';
     }).join('') : '<div class="so-warn-inline">No tee ratings for this course.</div>';
   }
   scr.querySelectorAll('.so-fmt').forEach(function (b) { b.classList.toggle('active', b.dataset.fmt === f.solo.format); });
@@ -479,7 +479,7 @@ function soloHistoryCard(r) {
   card.innerHTML = '<div class="round-left"><div class="round-date">' + d + '</div>' +
     '<div class="round-course">' + esc2(r.courseName || 'Course') + '</div>' +
     '<div class="round-meta">' + esc2(r.loopName || '') + ' · ' + holes + 'H · ' + (r.tee ? esc2(r.tee) + ' · ' : '') + 'PH ' + soloPhLabel(r.playingHcp || 0) + '</div>' +
-    '<div class="round-format">' + (r.format || '') + ' · Gross ' + (r.gross != null ? r.gross : '–') + '</div></div>' +
+    '<div class="round-format">' + esc2(r.format || '') + ' · Gross ' + (r.gross != null ? r.gross : '–') + '</div></div>' +
     '<div class="round-right"><div class="round-gross">' + big + '</div><div class="round-par-label">' + (stable ? 'Points' : 'Net') + '</div>' +
     '<div class="round-vspar" style="color:' + vsCol + ';">' + (vs != null ? soloSigned(vs) : '–') + '</div><div class="round-vspar-label">Net vs Par</div></div>' +
     '<div class="round-chevron">›</div>';

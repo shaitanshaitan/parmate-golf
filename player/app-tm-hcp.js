@@ -37,15 +37,15 @@ function tmTeeDotClass(label){
 
 function tmSideBlock(rank, teamName, res) {
   if (!res) return '<div class="thcp-card"><div class="thcp-left"><span class="thcp-rank">'+rank+
-      '</span><span class="thcp-name">'+(teamName||'—')+'</span></div>'+
+      '</span><span class="thcp-name">'+esc(teamName||'—')+'</span></div>'+
       '<div class="thcp-right"><div class="thcp-value">—</div><div class="thcp-label">THCP</div></div></div>';
   const rows = res.players.map(p =>
     '<div class="breakdown-row">'+
-      '<div class="b-left"><span class="p-label">player</span><span class="tee-dot '+tmTeeDotClass(p.teeLabel)+'"></span><span class="p-name">'+(p.name||'?')+'</span></div>'+
+      '<div class="b-left"><span class="p-label">player</span><span class="tee-dot '+tmTeeDotClass(p.teeLabel)+'"></span><span class="p-name">'+esc(p.name||'?')+'</span></div>'+
       '<div class="b-right"><span class="p-hcp">CH '+p.chRounded+'</span><span class="p-pct">'+Math.round(p.pct*100)+'%</span></div>'+
     '</div>').join('');
   return '<div class="thcp-card"><div class="thcp-left"><span class="thcp-rank">'+rank+
-      '</span><span class="thcp-name">'+(teamName||'—')+'</span></div>'+
+      '</span><span class="thcp-name">'+esc(teamName||'—')+'</span></div>'+
       '<div class="thcp-right"><div class="thcp-value">'+res.teamHcp+'</div><div class="thcp-label">THCP</div></div></div>'+
     '<div class="breakdown-card">'+rows+
       '<div class="strokes-info">+<strong>'+res.teamHcp+'</strong> strokes of scratch</div></div>';
@@ -67,12 +67,12 @@ function tmRenderHcp(ROOT) {
     const medal = (typeof trTeeByKey === 'function') ? (trTeeByKey('medal') || {}) : {};
     const fmt = (typeof trFormatLabel === 'function') ? trFormatLabel() : '35%/15%';
     hdr.innerHTML =
-      '<div class="course-name">'+(c.name || '—')+'</div>'+
+      '<div class="course-name">'+esc(c.name || '—')+'</div>'+
       '<div class="course-meta"><span>'+(c.holes||18)+' holes</span> | <span>Rating '+
         (medal.rating!=null?medal.rating:(c.rating!=null?c.rating:'—'))+'</span> | <span>Slope '+
         (medal.slope!=null?medal.slope:(c.slope!=null?c.slope:'—'))+'</span> | <span>Par '+
         (c.par!=null?c.par:'—')+'</span></div>'+
-      '<div class="course-meta"><span>'+(c._playedLoopName||c.name||'')+'</span> | <span>'+fmt+' allowance</span></div>';
+      '<div class="course-meta"><span>'+esc(c._playedLoopName||c.name||'')+'</span> | <span>'+fmt+' allowance</span></div>';
   }
   const t1 = ROOT.querySelector('#tmhcp_team1'); if (t1) t1.innerHTML = tmSideBlock(1, myName,  mine);
   const t2 = ROOT.querySelector('#tmhcp_team2'); if (t2) t2.innerHTML = tmSideBlock(2, oppName, opp);

@@ -39,20 +39,20 @@ function renderEditCoursesList(filter){
   if (f) courses = courses.filter(function(c){ return (c.name||'').toLowerCase().indexOf(f) >= 0 || (c.city||'').toLowerCase().indexOf(f) >= 0; });
   courses.sort(function(a,b){ return (a.name||'').localeCompare(b.name||''); });
   if (!courses.length) {
-    listEl.innerHTML = '<div class="ec-empty">' + (f ? 'No courses match \u201c' + f + '\u201d.' : 'No courses in the database yet.') + '</div>';
+    listEl.innerHTML = '<div class="ec-empty">' + (f ? 'No courses match \u201c' + esc(f) + '\u201d.' : 'No courses in the database yet.') + '</div>';
     return;
   }
   listEl.innerHTML = courses.map(function(c){
     var loopCount = Array.isArray(c.loops) ? c.loops.length : 1;
     var hasWomen = Array.isArray(c.loops) ? c.loops.some(function(l){ return Array.isArray(l.women) && l.women.length; }) : (Array.isArray(c.women) && c.women.length);
     var meta = [];
-    if (c.city) meta.push(c.city);
+    if (c.city) meta.push(esc(c.city));
     meta.push(loopCount + (loopCount === 1 ? ' loop' : ' loops'));
     if (hasWomen) meta.push('women\u2019s tees');
-    var safeId = (c._docId || '').replace(/"/g, '');
+    var safeId = pmId(c._docId || '');
     return '<div class="ec-course-row" data-docid="' + safeId + '" onclick="ecPickCourse(\'' + safeId + '\')">' +
              '<div class="ec-course-main">' +
-               '<div class="ec-course-name">' + (c.name || 'Unnamed course') + '</div>' +
+               '<div class="ec-course-name">' + esc(c.name || 'Unnamed course') + '</div>' +
                '<div class="ec-course-meta">' + meta.join(' \u00b7 ') + '</div>' +
              '</div>' +
              '<span class="ec-course-chevron">\u203a</span>' +

@@ -10,6 +10,8 @@ rules_version = '2';
 // Changed (24 Dec 2026, manager release): helpers limited to the day itself (entries, flights, correctedAt).
 // Changed (24 Dec 2026): organizers can delete scores, so a whole event can be deleted.
 // Changed (26 Dec 2026): only organizers approved by Parmate (organizers/{email}) can start a group.
+// Changed (31 Dec 2026, security): shared courses: anyone adds, only Pro players and the admin change one,
+//   and course texts can't hold HTML; Pro and Mollie fields in a profile can't be changed by the player.
 // Everything else unchanged from your tightened ruleset.
 // Test in the Rules Playground before Publish.
 // ─────────────────────────────────────────────────────────────────────────
@@ -32,9 +34,28 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/threads/$(tid)).data.participants;
     }
 
-    // Owner owns everything under their own tree.
+    // Owner reads everything under their own tree, and writes everything except the profile (next block).
     match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read: if request.auth != null && request.auth.uid == userId;
+    }
+    match /users/{userId} {
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /users/{userId}/{section}/{rest=**} {
+      allow write: if request.auth != null && request.auth.uid == userId && section != 'profile';
+    }
+
+    // Profile: the player edits it, except the plan and payment fields. Those are written only by the
+    // Mollie functions (server) or in the Firebase console.
+    function planFields() {
+      return ['tier', 'proSince', 'proSinceIso', 'proEndsAt', 'proAutoRenew', 'proCancelled', 'proCancelledAt',
+              'proSource', 'molliePaymentId', 'mollieCustomerId', 'mollieSubscriptionId'];
+    }
+    match /users/{userId}/profile/{docId} {
+      allow create: if request.auth != null && request.auth.uid == userId
+        && !request.resource.data.keys().hasAny(planFields());
+      allow update: if request.auth != null && request.auth.uid == userId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(planFields());
     }
 
     match /users/{userId}/teams/{teamId} {
@@ -122,10 +143,26 @@ service cloud.firestore {
         (request.auth.uid == resource.data.uidB && resource.data.status == 'complete'));
     }
 
+    // The admin account of the player app (ADMIN_UID in app-main.js), or an admin claim.
+    function courseAdmin() { return isAdmin() || request.auth.uid == 'uAEyzbYi5RXHwJYiALrzzaLSjSm1'; }
+    function isPro() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)/profile/data).data.get('tier', '') == 'pro';
+    }
+    function plainText(v, max) { return v == null || (v is string && v.size() <= max && v.matches('[^<>"]*')); }
+    function courseTextOk(d) {
+      return d.name is string && d.name.size() > 0 && plainText(d.name, 120)
+        && plainText(d.get('city', null), 120) && plainText(d.get('country', null), 80);
+    }
     match /courses_shared/{courseId} {
       allow read:   if request.auth != null;
-      allow create: if request.auth != null;
-      allow update: if request.auth != null;
+      // Anyone may add a new course, in their own name.
+      allow create: if request.auth != null && courseTextOk(request.resource.data)
+        && request.resource.data.addedBy == request.auth.uid
+        && request.resource.data.lastEditedBy == request.auth.uid;
+      // Changing a course is a Pro feature. Who added it and its id stay as they are.
+      allow update: if request.auth != null && (courseAdmin() || isPro()) && courseTextOk(request.resource.data)
+        && request.resource.data.lastEditedBy == request.auth.uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['addedBy', 'courseId']);
       allow delete: if false;
     }
 
