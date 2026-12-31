@@ -22,16 +22,16 @@
 const LAUNCH_DATE = new Date('2026-08-01T00:00:00Z'); // TODO: set real launch date
 
 const { createMollieClient } = require('@mollie/api-client');
-const admin = require('firebase-admin');
+const { initializeApp, getApps, cert } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
+const { getAuth } = require('firebase-admin/auth');
 
 const mollieClient = createMollieClient({ apiKey: process.env.MOLLIE_API_KEY });
 
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)),
-  });
+if (!getApps().length) {
+  initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
 }
-const db = admin.firestore();
+const db = getFirestore();
 
 const PROMO_PRICE = '13.99';
 const STANDARD_PRICE = '35.00';
@@ -55,9 +55,9 @@ exports.handler = async function (event) {
 
     // Verify the user is who they say they are — never trust a uid sent
     // directly from the client for something that decides pricing.
-    const decoded = await admin.auth().verifyIdToken(idToken);
+    const decoded = await getAuth().verifyIdToken(idToken);
     const uid = decoded.uid;
-    const userRecord = await admin.auth().getUser(uid);
+    const userRecord = await getAuth().getUser(uid);
 
     const createdAt = new Date(userRecord.metadata.creationTime);
     const qualifiesForPromo = createdAt <= promoCutoff();

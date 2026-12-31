@@ -1,7 +1,7 @@
 # ─── Parmate · Netlify Configuration ───
 # One repo, two apps:
 #   parmate.golf              → public website (index.html + assets/)
-#   parmate.golf/organizers/  → old organiser tool, parked and not linked from the site
+#   parmate.golf/organizers/  → closed 31 Dec 2026, sends visitors to organizations.parmate.golf
 #   organizations.parmate.golf → manager for organizers (manager/index.html)
 #   play.parmate.golf  → player app (player/index.html)
 
@@ -64,16 +64,31 @@
   status = 302
   force  = true
 
-# ── Old admin entry points → organiser tool ──
+# ── Old organiser tool: closed (31 Dec 2026) ──
+# The files stay in the repo for reference only; force = true means they are never served.
 [[redirects]]
-  from   = "/admin"
-  to     = "/organizers/"
-  status = 301
+  from   = "/organizers/*"
+  to     = "https://organizations.parmate.golf/"
+  status = 302
+  force  = true
 
 [[redirects]]
   from   = "/organisers/*"
-  to     = "/organizers/:splat"
-  status = 301
+  to     = "https://organizations.parmate.golf/"
+  status = 302
+  force  = true
+
+[[redirects]]
+  from   = "/admin"
+  to     = "https://organizations.parmate.golf/"
+  status = 302
+  force  = true
+
+[[redirects]]
+  from   = "/player-submit.html"
+  to     = "https://play.parmate.golf/"
+  status = 302
+  force  = true
 
 [[headers]]
   for = "/organizers/*"

@@ -23,16 +23,15 @@
 // globally like Stripe's dashboard webhook setup.
 
 const { createMollieClient } = require('@mollie/api-client');
-const admin = require('firebase-admin');
+const { initializeApp, getApps, cert } = require('firebase-admin/app');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 
 const mollieClient = createMollieClient({ apiKey: process.env.MOLLIE_API_KEY });
 
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)),
-  });
+if (!getApps().length) {
+  initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
 }
-const db = admin.firestore();
+const db = getFirestore();
 
 const STANDARD_PRICE = '35.00';
 
@@ -76,21 +75,37 @@ exports.handler = async function (event) {
     const endIso = endDate.toISOString();
     const startDateStr = endIso.split('T')[0]; // YYYY-MM-DD — renewal subscription starts the day access would end
 
-    // Grant Pro for the year already paid for.
-    await profileRef.set(
-      {
-        tier: 'pro',
-        proSince: admin.firestore.FieldValue.serverTimestamp(),
-        proSinceIso: nowIso,          // plain ISO copy, easy for the client to read/display
-        proEndsAt: endIso,            // fixed end of the paid year (also the renewal date)
-        proAutoRenew: true,
-        proCancelled: false,
-        proSource: (payment.metadata && payment.metadata.promo) || 'unknown',
-        molliePaymentId: payment.id,
-        mollieCustomerId: payment.customerId,
-      },
-      { merge: true }
-    );
+    // Each payment counts once. Mollie may call more than once for the same payment, and anyone can
+    // post an old payment id here. The note in mollie_payments and the Pro grant are saved together,
+    // so a failed attempt can simply be repeated by Mollie.
+    const paymentRef = db.collection('mollie_payments').doc(payment.id);
+    const firstTime = await db.runTransaction(async (tx) => {
+      const seen = await tx.get(paymentRef);
+      const profile = await tx.get(profileRef);
+      if (seen.exists || (profile.exists && profile.data().molliePaymentId === payment.id)) return false;
+      tx.set(paymentRef, { firebaseUid: uid, processedAt: FieldValue.serverTimestamp() });
+      // Grant Pro for the year already paid for.
+      tx.set(
+        profileRef,
+        {
+          tier: 'pro',
+          proSince: FieldValue.serverTimestamp(),
+          proSinceIso: nowIso,          // plain ISO copy, easy for the client to read/display
+          proEndsAt: endIso,            // fixed end of the paid year (also the renewal date)
+          proAutoRenew: true,
+          proCancelled: false,
+          proSource: (payment.metadata && payment.metadata.promo) || 'unknown',
+          molliePaymentId: payment.id,
+          mollieCustomerId: payment.customerId,
+        },
+        { merge: true }
+      );
+      return true;
+    });
+    if (!firstTime) {
+      console.log(`Payment ${payment.id} was already handled, nothing changed.`);
+      return { statusCode: 200, body: JSON.stringify({ received: true }) };
+    }
     console.log(`Granted Pro to uid ${uid} (${payment.metadata && payment.metadata.promo}), ends ${endIso}`);
 
     // Set up automatic renewal at the STANDARD price, starting exactly when the
@@ -118,6 +133,6 @@ exports.handler = async function (event) {
     return { statusCode: 200, body: JSON.stringify({ received: true }) };
   } catch (err) {
     console.error('mollie-webhook error:', err);
-    return { statusCode: 500, body: JSON.stringify({ error: err.message }) };
+    return { statusCode: 500, body: JSON.stringify({ error: 'Webhook failed' }) };   // details only in the log
   }
 };

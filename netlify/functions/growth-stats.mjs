@@ -9,7 +9,9 @@
 //
 // Uses FIREBASE_SERVICE_ACCOUNT, the same variable as the Mollie functions.
 import { createHash, timingSafeEqual } from 'node:crypto';
-import admin from 'firebase-admin';
+import { initializeApp, getApps, cert } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
 
 const KEY_SHA256 = '716f78c4b192b02a6e194271408ef5def6acd4e30130238460283a8f6cc25c93';
 
@@ -36,17 +38,17 @@ export default async function handler(req) {
   if (req.method !== 'GET') return new Response('Method not allowed', { status: 405 });
   if (!allowed(req.headers.get('x-growth-key'))) return new Response('Not found', { status: 404 });
   try {
-    if (!admin.apps.length) {
-      admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
+    if (!getApps().length) {
+      initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
     }
     const users = [];
     let pageToken;
     do {
-      const page = await admin.auth().listUsers(1000, pageToken);
+      const page = await getAuth().listUsers(1000, pageToken);
       users.push(...page.users);
       pageToken = page.pageToken;
     } while (pageToken);
-    const snap = await admin.firestore().collection('growth_counts').get();
+    const snap = await getFirestore().collection('growth_counts').get();
     const linkTaps = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
     return Response.json({ accounts: summarize(users), linkTaps }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {

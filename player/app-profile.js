@@ -1265,6 +1265,19 @@ function renderTeamCreated(ROOT){
     document.getElementById('createBtn').disabled = !(nameOk && sizeOk);
   }
 
+  // v50: tell buddies they were added to a team (bell: "added you to a team"). Guests and the captain never get one.
+  function notifyTeamAdds(before, players, teamName, size) {
+    var me=window._fbAuth&&window._fbAuth.currentUser&&window._fbAuth.currentUser.uid; if(!me||!window._fbDb) return;
+    var had=(before||[]).map(function(p){ return p.uid; }), done={}, prof=(typeof _profile!=='undefined'&&_profile)||{}, now=new Date().toISOString();
+    players.forEach(function(p){
+      if(!p.uid || p.uid===me || done[p.uid] || had.indexOf(p.uid)>=0) return; done[p.uid]=1;
+      window._fbDb.collection('users').doc(p.uid).collection('notifications').add({
+        type:'added_to_team', teamName:teamName.slice(0,80), teamType:size+'P', byUid:me, byName:prof.displayName||null,
+        byAvatar:prof.avatarId||null, at:now, createdAt:now, read:false
+      }).catch(function(e){ console.warn('team notification not sent:', e&&e.code); });
+    });
+  }
+
   window.createTeam = function() {
     const name = document.getElementById('teamName').value.trim();
     if (!name) { document.getElementById('teamName').classList.add('error'); document.getElementById('nameError').classList.add('visible'); return; }
@@ -1278,7 +1291,7 @@ function renderTeamCreated(ROOT){
     if (editId != null && typeof _savedTeams!=='undefined') {
       // ── EDIT: update the existing team in place (preserve id, isMain, stats) ──
       var ex=null; for(var i=0;i<_savedTeams.length;i++){ if(_savedTeams[i].id===editId){ ex=_savedTeams[i]; break; } }
-      if(ex){ ex.teamName=name; ex.players=players; ex.size=teamSize; window._activeTeam=ex; }
+      if(ex){ notifyTeamAdds(ex.players, players, name, teamSize); ex.teamName=name; ex.players=players; ex.size=teamSize; window._activeTeam=ex; }
       editId=null;
       try{ if(uid && typeof persistTeams==='function') persistTeams(uid); }catch(e){}
       if(typeof showToast==='function') showToast('Team updated.', 'success');
@@ -1292,6 +1305,7 @@ function renderTeamCreated(ROOT){
     var team={ id: Date.now().toString(), teamName:name, players:players, size:teamSize, createdAt:Date.now() };
     if(typeof _savedTeams!=='undefined'){ if(!_savedTeams.length) team.isMain=true; _savedTeams.push(team); }
     try{ if(uid && typeof persistTeams==='function') persistTeams(uid); }catch(e){}
+    notifyTeamAdds([], players, name, teamSize);
     window._activeTeam=team;
     if(typeof renderHomeScreen==='function') renderHomeScreen();
     if(document.getElementById('screen-teamcreated')) showScreen('teamcreated'); else if(document.getElementById('screen-myteams')) showScreen('myteams');
