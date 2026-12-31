@@ -457,6 +457,11 @@ async function acSave() {
       existing = (typeof _sharedCourses !== 'undefined')
         ? _sharedCourses.find(c => c.name.toLowerCase() === cleanData.name.toLowerCase()) : null;
     }
+    if (existing && !pmCanEditSharedCourses()) {
+      if (saveBtn) saveBtn.textContent = orig;
+      showToast(PM_EDIT_COURSE_MSG, 'error');
+      return;
+    }
     if (existing && editDocId) {
       // FULL REPLACE of this course's loops with the edited set — edit mode shows
       // every existing loop pre-filled, so the wizard state IS the intended full course.
@@ -548,7 +553,7 @@ function acRenderLoopList() {
         (_acWizard.loops.length > 1 ? '<button type="button" class="ac-loop-del" data-i="'+i+'" style="background:none;border:0;color:#b00;font-size:13px;cursor:pointer;">Remove</button>' : '') +
       '</div>' +
       '<label class="section-label">Loop name</label>' +
-      '<input class="text-field" type="text" placeholder="e.g. Loop E" data-i="'+i+'" value="'+(L.name||'')+'">' +
+      '<input class="text-field" type="text" placeholder="e.g. Loop E" data-i="'+i+'" value="'+esc(L.name)+'">' +
       '<label class="section-label">Number of holes</label>' +
       '<div class="toggle-group">' +
         '<button class="toggle-pill'+(L.holes===9?' active':'')+'" data-i="'+i+'" data-holes="9" type="button">9 holes</button>' +
@@ -698,7 +703,7 @@ function acRenderConfirm(scr) {
         return '<tr><td>'+lab+'</td><td>'+(t.r||'—')+'</td><td>'+(t.s||'—')+'</td><td>'+(t.p||'—')+'</td></tr>';
       }).join('');
       womenBlock = '<div class="confirm-section">' +
-          '<div class="confirm-section-title">Women\u2019s Tees — ' + (L.name||'?') + '</div>' +
+          '<div class="confirm-section-title">Women\u2019s Tees — ' + esc(L.name||'?') + '</div>' +
           '<table class="tee-table"><thead><tr><th>Tee</th><th>Rating</th><th>Slope</th><th>Par</th></tr></thead><tbody>' + wRows + '</tbody></table>' +
         '</div>';
     }
@@ -713,12 +718,12 @@ function acRenderConfirm(scr) {
       mini += '<div class="si-mini-cell"><div class="si-mini-h">SI</div><div class="si-mini-v">'+si+'</div></div>';
     }
     return '<div class="confirm-section">' +
-        '<div class="confirm-section-title">Loop — ' + (L.name||'?') + ' (' + holes + ')</div>' +
+        '<div class="confirm-section-title">Loop — ' + esc(L.name||'?') + ' (' + holes + ')</div>' +
         '<table class="tee-table"><thead><tr><th>Tee</th><th>Rating</th><th>Slope</th><th>Par</th></tr></thead><tbody>' + teeRows + '</tbody></table>' +
       '</div>' +
       womenBlock +
       '<div class="confirm-section">' +
-        '<div class="confirm-section-title">Par & Stroke Index — ' + (L.name||'?') + '</div>' +
+        '<div class="confirm-section-title">Par & Stroke Index — ' + esc(L.name||'?') + '</div>' +
         '<div class="si-mini-grid" style="display:grid;grid-template-columns:repeat(9,1fr);gap:4px;">' + mini + '</div>' +
       '</div>';
   }).join('');
@@ -1020,8 +1025,8 @@ function trInit_trcourse(ROOT){
       opt.innerHTML = `
         <span class="pin"></span>
         <span style="flex:1;">
-          <span style="display:block; font-weight:500; color:#111;">${c.name}</span>
-          <span style="display:block; font-size:11px; color:#777; margin-top:2px;">${c.city}</span>
+          <span style="display:block; font-weight:500; color:#111;">${esc(c.name)}</span>
+          <span style="display:block; font-size:11px; color:#777; margin-top:2px;">${esc(c.city)}</span>
         </span>
       `;
       opt.addEventListener('click', (e) => {
@@ -2045,7 +2050,7 @@ function trbRenderCarousel() {
     card.className='player-card'+(isSel?' selected':'')+(atMax?' dimmed':'');
     const avatar = (typeof _avatarFor==='function') ? _avatarFor(p) : ((p.avatarId && AV[p.avatarId]) ? AV[p.avatarId] : 'icons/home-crown.png');
     card.innerHTML='<div class="avatar-wrap"><img src="'+avatar+'" alt=""></div>'+
-      '<div class="player-nickname">'+(p.name||'?')+(p.isMe?' (you)':'')+(p.isGuest?' <span class="guest-tag">guest</span>':'')+'</div>'+
+      '<div class="player-nickname">'+esc(p.name||'?')+(p.isMe?' (you)':'')+(p.isGuest?' <span class="guest-tag">guest</span>':'')+'</div>'+
       '<div class="player-hcp">hcp '+(p.hcp!=null?p.hcp:'—')+'</div>';
     if (!atMax && !p.isMe) card.addEventListener('click', ()=>{
       if (_trbCarousel.selected.has(idx)) _trbCarousel.selected.delete(idx);
@@ -2352,7 +2357,7 @@ function trRenderResult(scr) {
       '</span>|<span>Slope '+(medal.slope!=null?medal.slope:(c.slope!=null?c.slope:'—'))+'</span>|<span>Par '+(c.par!=null?c.par:'—')+'</span>';
   }
   if (metas[1]) {
-    metas[1].innerHTML = '<span>'+(c._playedLoopName||c.name||'')+'</span>|<span>'+trFormatLabel()+' allowance</span>'+
+    metas[1].innerHTML = '<span>'+esc(c._playedLoopName||c.name||'')+'</span>|<span>'+trFormatLabel()+' allowance</span>'+
       (((c.holes||18)<=9) ? '|<span style="color:var(--pm-brand);font-weight:700;">'+t('nine_hole_tag')+'</span>' : '');
   }
   if (!res) { if(valEl) valEl.textContent='—'; return; }
@@ -2373,7 +2378,7 @@ function trRenderResult(scr) {
         '<div class="breakdown-left">'+
           '<span class="player-label">player</span>'+
           '<span class="tee-dot '+teeDotClass(p.teeLabel)+'"></span>'+
-          '<span class="player-name">'+(p.name||'?')+'</span>'+
+          '<span class="player-name">'+esc(p.name||'?')+'</span>'+
         '</div>'+
         '<div class="breakdown-right">'+
           '<span class="player-hcp">CH '+p.chRounded+'</span>'+
@@ -2683,7 +2688,14 @@ function switchTab(tab) {
 // ═══════════════════════════════════
 // HELPERS
 // ═══════════════════════════════════
-function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+// v48: the shared course database. Anyone may add a new course; changing one that is already there is
+// for Pro players (and the admin). The Firestore rules check the same.
+function pmCanEditSharedCourses() {
+  const u = window._fbAuth?.currentUser?.uid;
+  return !!u && (u === ADMIN_UID || isProUser());
+}
+const PM_EDIT_COURSE_MSG = 'Editing courses is a Pro feature — upgrade to edit the shared course database.';
 function showToast(msg, type) {
   const t = document.getElementById('toast');
   t.textContent = msg; t.className = 'toast show ' + (type||'error');
@@ -3472,7 +3484,7 @@ function msToggleTeamPicker(team) {
       }).join(' · ');
       const badge = t.teamType || (players.length + 'P');
       return `
-        <div class="ms-team-load-item" onclick="msLoadTeamIntoSetup('${t.id}','${team}')">
+        <div class="ms-team-load-item" onclick="msLoadTeamIntoSetup('${pmId(t.id)}','${team}')">
           <div style="flex:1;">
             <div class="ms-team-load-name">${esc(t.teamName)} <span style="background:var(--green);color:#fff;font-size:0.55rem;padding:1px 6px;border-radius:8px;font-weight:700;margin-left:4px;">${badge}</span></div>
             <div class="ms-team-load-meta">${meta}</div>
@@ -4180,6 +4192,7 @@ async function msShareCourse() {
 
   // Check if already in shared DB by name
   const existing = _sharedCourses.find(c => c.name.toLowerCase() === data.name.toLowerCase());
+  if (existing && !pmCanEditSharedCourses()) { showToast(PM_EDIT_COURSE_MSG, 'error'); return; }
 
   try {
     if (existing) {
@@ -4293,14 +4306,14 @@ function msRenderCourseDropdown(dropId, inputId, slot) {
 
   if (filteredShared.length === 0 && filteredPersonal.length === 0) {
     const msg = query
-      ? `No courses matching "${query}" — tap 🌐 to add to shared DB`
+      ? `No courses matching "${esc(query)}" — tap 🌐 to add to shared DB`
       : 'No courses yet — tap 🌐 to add a course to the shared database';
     drop.innerHTML = `<div class="ms-course-dropdown-empty">${msg}</div>`;
   } else {
     let html = '';
     if (filteredShared.length > 0) {
       html += filteredShared.map(c => `
-        <div class="ms-course-dropdown-item" onclick="msLoadSharedCourse('${c.courseId}','${slot||''}')">
+        <div class="ms-course-dropdown-item" onclick="msLoadSharedCourse('${pmId(c.courseId)}','${slot||''}')">
           <div class="ms-course-dropdown-name"><span class="ms-course-badge shared">🌐</span>${esc(c.name)}</div>
           <div class="ms-course-dropdown-meta">${c.holes===9?'9 holes':'18 holes'} · Par ${c.par} · ${c.rating}/${c.slope}</div>
         </div>`).join('');
@@ -4308,7 +4321,7 @@ function msRenderCourseDropdown(dropId, inputId, slot) {
     if (filteredPersonal.length > 0) {
       if (filteredShared.length > 0) html += `<div class="ms-course-dropdown-divider">My Courses</div>`;
       html += filteredPersonal.map(c => `
-        <div class="ms-course-dropdown-item" onclick="msLoadCourseIntoSetup('${c.id}','${slot||''}')">
+        <div class="ms-course-dropdown-item" onclick="msLoadCourseIntoSetup('${pmId(c.id)}','${slot||''}')">
           <div class="ms-course-dropdown-name"><span class="ms-course-badge personal">👤</span>${esc(c.name)}</div>
           <div class="ms-course-dropdown-meta">${c.holes===9?'9 holes':'18 holes'} · Par ${c.par} · ${c.rating}/${c.slope}</div>
         </div>`).join('');
@@ -4601,7 +4614,7 @@ async function saveEditCourse() {
     const courseId = _savedCourses[idx].courseId;
     if (courseId) {
       const shared = _sharedCourses.find(c => c.courseId === courseId);
-      if (shared) {
+      if (shared && pmCanEditSharedCourses()) {
         await window._fbDb.collection('courses_shared').doc(shared._docId).update({
           ...updatedData, lastEditedBy: uid, lastEditedAt: new Date().toISOString()
         });
@@ -4654,21 +4667,21 @@ function calcRenderCourseDropdown() {
   );
 
   if (filteredShared.length === 0 && filteredPersonal.length === 0) {
-    const msg = query ? `No courses matching "${query}" — tap 🌐 to add` : 'No courses yet';
+    const msg = query ? `No courses matching "${esc(query)}" — tap 🌐 to add` : 'No courses yet';
     drop.innerHTML = `<div class="ms-course-dropdown-empty">${msg}</div>`;
   } else {
     let html = '';
     if (filteredShared.length > 0) {
       html += filteredShared.map(c => `
-        <div class="ms-course-dropdown-item" onclick="calcLoadSharedCourse('${c.courseId}')">
+        <div class="ms-course-dropdown-item" onclick="calcLoadSharedCourse('${pmId(c.courseId)}')">
           <div class="ms-course-dropdown-name"><span class="ms-course-badge shared">🌐</span>${esc(c.name)}</div>
-          <div class="ms-course-dropdown-meta">${c.holes===9?'9 holes':'18 holes'} · Par ${c.par} · ${c.tees ? c.tees.map(t=>t.label).join('/') : c.rating+'/'+c.slope}</div>
+          <div class="ms-course-dropdown-meta">${c.holes===9?'9 holes':'18 holes'} · Par ${c.par} · ${c.tees ? c.tees.map(t=>esc(t.label)).join('/') : c.rating+'/'+c.slope}</div>
         </div>`).join('');
     }
     if (filteredPersonal.length > 0) {
       if (filteredShared.length > 0) html += `<div class="ms-course-dropdown-divider">My Courses</div>`;
       html += filteredPersonal.map(c => `
-        <div class="ms-course-dropdown-item" onclick="loadCourseIntoCalc('${c.id}')">
+        <div class="ms-course-dropdown-item" onclick="loadCourseIntoCalc('${pmId(c.id)}')">
           <div class="ms-course-dropdown-name"><span class="ms-course-badge personal">👤</span>${esc(c.name)}</div>
           <div class="ms-course-dropdown-meta">${c.holes===9?'9 holes':'18 holes'} · Par ${c.par} · ${c.rating}/${c.slope}</div>
         </div>`).join('');
@@ -4809,6 +4822,7 @@ async function calcShareCourse() {
 
   try {
     const existing = _sharedCourses.find(c => c.name.toLowerCase() === name.toLowerCase());
+    if (existing && !pmCanEditSharedCourses()) { showToast(PM_EDIT_COURSE_MSG, 'error'); return; }
     if (existing) {
       await window._fbDb.collection('courses_shared').doc(existing._docId).update({ ...data, lastEditedBy: uid, lastEditedAt: new Date().toISOString() });
       const idx = _sharedCourses.findIndex(c => c._docId === existing._docId);
@@ -5091,7 +5105,7 @@ function showPlayerSuggestions(ti, pi, q) {
     : pool;
   if (!matches.length) { sugEl.style.display = 'none'; return; }
   sugEl.innerHTML = matches.slice(0, 6).map(p => `
-    <div class="player-suggestion-item" onclick="selectPlayerSuggestion(${ti},${pi},'${esc(p.name)}',${p.hcp !== null && p.hcp !== undefined ? p.hcp : 'null'})">
+    <div class="player-suggestion-item" onclick="selectPlayerSuggestion(${ti},${pi},'${pmId(p.name)}',${p.hcp !== null && p.hcp !== undefined ? (parseFloat(p.hcp) || 0) : 'null'})">
       <span class="player-suggestion-name">${esc(p.name)}</span>
       <span class="player-suggestion-hcp">${p.hcp !== null && p.hcp !== undefined ? 'HCP '+p.hcp : ''}</span>
     </div>`).join('');
@@ -5246,9 +5260,9 @@ function renderMyData() {
             </div>
           </div>
           <div class="saved-card-actions">
-            <button class="btn-card-edit" onclick="openEditCourse('${c.id}')">✏️</button>
-            <button class="btn-card-load" onclick="loadCourseIntoCalc('${c.id}')">Load</button>
-            <button class="btn-card-delete" onclick="deleteCourse('${c.id}')" title="Delete">🗑</button>
+            <button class="btn-card-edit" onclick="openEditCourse('${pmId(c.id)}')">✏️</button>
+            <button class="btn-card-load" onclick="loadCourseIntoCalc('${pmId(c.id)}')">Load</button>
+            <button class="btn-card-delete" onclick="deleteCourse('${pmId(c.id)}')" title="Delete">🗑</button>
           </div>
         </div>`;
     }).join('');
@@ -5282,8 +5296,8 @@ function renderMyData() {
             <div class="saved-card-meta">${playerMeta}</div>
           </div>
           <div class="saved-card-actions">
-            <button class="btn-card-load" onclick="loadTeamIntoCalc('${t.id}')">Load</button>
-            <button class="btn-card-delete" onclick="deleteTeamWithConfirm('${t.id}')" title="Delete">🗑</button>
+            <button class="btn-card-load" onclick="loadTeamIntoCalc('${pmId(t.id)}')">Load</button>
+            <button class="btn-card-delete" onclick="deleteTeamWithConfirm('${pmId(t.id)}')" title="Delete">🗑</button>
           </div>
         </div>`;
     }).join('');
@@ -5312,7 +5326,7 @@ function renderMyData() {
       const playedStr = r.playedAt ? new Date(r.playedAt).toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }) : '';
       const holesNote = r.holesPlayed < r.holes ? ` · ${r.holesPlayed} played` : '';
       return `
-        <div class="round-card" onclick="openRoundView('${r.id}')">
+        <div class="round-card" onclick="openRoundView('${pmId(r.id)}')">
           <div class="round-card-icon">📋</div>
           <div class="round-card-body">
             <div class="round-card-name">${esc(r.courseName || 'Unnamed Course')}</div>
@@ -5325,7 +5339,7 @@ function renderMyData() {
             <div class="round-score-num ${vsClass}">${vsLabel}</div>
             <div class="round-score-lbl">vs par</div>
           </div>
-          <button class="round-share-btn" onclick="event.stopPropagation();shareRoundFromList('${r.id}')" title="Share scorecard">↗</button>
+          <button class="round-share-btn" onclick="event.stopPropagation();shareRoundFromList('${pmId(r.id)}')" title="Share scorecard">↗</button>
           <div class="round-card-chevron">›</div>
         </div>`;
     }).join('');
@@ -5364,7 +5378,7 @@ function renderMyData() {
       else                { resultLabel = 'A/S';          resultClass = 'even'; }
 
       return `
-        <div class="round-card" onclick="openRoundView('${r.id}')">
+        <div class="round-card" onclick="openRoundView('${pmId(r.id)}')">
           <div class="round-card-icon">⚔️</div>
           <div class="round-card-body">
             <div class="round-card-name">${esc(r.courseName || 'Unnamed Course')}</div>
@@ -5377,7 +5391,7 @@ function renderMyData() {
             <div class="round-score-num ${resultClass}">${resultLabel}</div>
             <div class="round-score-lbl">net result</div>
           </div>
-          <button class="round-share-btn" onclick="event.stopPropagation();shareRoundFromList('${r.id}')" title="Share scorecard">↗</button>
+          <button class="round-share-btn" onclick="event.stopPropagation();shareRoundFromList('${pmId(r.id)}')" title="Share scorecard">↗</button>
           <div class="round-card-chevron">›</div>
         </div>`;
     }).join('');
@@ -5766,8 +5780,8 @@ function renderPendingRequests() {
           ${subLabel}
         </div>
         <div class="request-card-actions">
-          <button class="btn-accept" onclick="acceptBuddyRequest('${r.id}')">✓</button>
-          <button class="btn-decline" onclick="declineBuddyRequest('${r.id}')">✕</button>
+          <button class="btn-accept" onclick="acceptBuddyRequest('${pmId(r.id)}')">✓</button>
+          <button class="btn-decline" onclick="declineBuddyRequest('${pmId(r.id)}')">✕</button>
         </div>
       </div>`;
   }).join('');
@@ -5929,18 +5943,18 @@ async function _doBuddySearch(q) {
     res.innerHTML = results.slice(0, 10).map(r => {
       const hcp = r.hcpIndex != null ? `HCP ${r.hcpIndex}` : '';
       const nm  = esc(r.displayName || '—');
-      const safeName = (r.displayName || '').replace(/['"\\]/g, ' ');
+      const safeName = (r.displayName || '').replace(/['"\\&<>`]/g, ' ');
       const isBuddy   = _buddies.find(b => b.uid === r.uid);
       const isPending = _sentBuddyRequests.find(s => s.toUid === r.uid);
       const incoming  = _incomingBuddyRequest(r.uid);
       let addBtn;
       if (isBuddy)        addBtn = `<button class="ab-btn added" disabled>\u2713 ${t('ab_buddy')}</button>`;
-      else if (incoming)  addBtn = `<button class="ab-btn add" onclick="acceptBuddyRequest('${incoming.id}')">\u2713 ${t('ab_accept')}</button>`;
+      else if (incoming)  addBtn = `<button class="ab-btn add" onclick="acceptBuddyRequest('${pmId(incoming.id)}')">\u2713 ${t('ab_accept')}</button>`;
       else if (isPending) addBtn = `<button class="ab-btn added" disabled>\u23f3 ${t('ab_pending')}</button>`;
-      else                addBtn = `<button class="ab-btn add" onclick="addBuddyDirect('${r.uid}','${safeName}')">+ ${t('ab_add')}</button>`;
+      else                addBtn = `<button class="ab-btn add" onclick="addBuddyDirect('${pmId(r.uid)}','${safeName}')">+ ${t('ab_add')}</button>`;
       return `<div class="ab-row">
         <div class="ab-row-name">${nm}${hcp ? ` <span class="ab-row-sub">${hcp}</span>` : ''}</div>
-        <button class="ab-btn" onclick="openPublicProfile('${r.uid}')">${t('ab_profile')}</button>
+        <button class="ab-btn" onclick="openPublicProfile('${pmId(r.uid)}')">${t('ab_profile')}</button>
         ${addBtn}
       </div>`;
     }).join('');
@@ -5992,7 +6006,7 @@ async function renderSentRequests() {
           <div style="font-size:0.88rem;font-weight:700;color:var(--white);">${esc(name)}</div>
           <div style="margin-top:3px;font-size:0.65rem;color:#c87800;font-weight:700;">⏳ Pending</div>
         </div>
-        <button onclick="cancelBuddyRequest('${r.id}','${r.toUid}')"
+        <button onclick="cancelBuddyRequest('${pmId(r.id)}','${pmId(r.toUid)}')"
           style="background:none;border:1px solid var(--border2);border-radius:var(--radius-sm);color:var(--muted);font-size:0.7rem;padding:5px 10px;cursor:pointer;">
           ✕ Cancel
         </button>
@@ -6052,7 +6066,7 @@ async function openPublicProfile(buddyUid) {
     // Avatar (uploaded URL preferred, else built-in avatarId, else emoji)
     const avEl = document.getElementById('pubProfileAvatar');
     if (avEl) avEl.innerHTML = d.avatarUrl
-      ? `<img src="${d.avatarUrl}" alt="">`
+      ? `<img src="${esc(d.avatarUrl)}" alt="">`
       : (d.avatarId && AVATARS[d.avatarId] ? `<img src="${AVATARS[d.avatarId]}" alt="">` : '🏌️');
 
     // Name + meta line (HCP · home course; country appended once stats load)
@@ -6227,8 +6241,8 @@ function renderBuddiesList() {
       const nm  = esc(b.name || '—');
       return `<div class="ab-row">
         <div class="ab-row-name">${nm}${hcp ? ` <span class="ab-row-sub">${hcp}</span>` : ''}</div>
-        <button class="ab-btn" onclick="_openBuddyProfile('${b.uid}')">${t('ab_profile')}</button>
-        <button class="ab-btn remove" onclick="removeBuddy('${b.uid}')">\u2715 ${t('ab_remove')}</button>
+        <button class="ab-btn" onclick="_openBuddyProfile('${pmId(b.uid)}')">${t('ab_profile')}</button>
+        <button class="ab-btn remove" onclick="removeBuddy('${pmId(b.uid)}')">\u2715 ${t('ab_remove')}</button>
       </div>`;
     }).join('');
   }
@@ -6553,7 +6567,7 @@ function renderTeamsList() {
         : `<div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">No buddies assigned</div>`;
       const alreadySynced = _savedTeams.find(s => s.profileTeamId === t.id);
       const saveBtn = !alreadySynced
-        ? `<button class="btn-card-load" onclick="saveTeamToMyScramble('${t.id}')" style="font-size:0.65rem;padding:4px 8px;white-space:nowrap;">💾 My Scramble</button>`
+        ? `<button class="btn-card-load" onclick="saveTeamToMyScramble('${pmId(t.id)}')" style="font-size:0.65rem;padding:4px 8px;white-space:nowrap;">💾 My Scramble</button>`
         : `<span style="font-size:0.65rem;color:var(--green);padding:4px 8px;">✓ Saved</span>`;
       return `
         <div class="team-buddy-card" style="align-items:flex-start;margin-bottom:10px;">
@@ -6565,7 +6579,7 @@ function renderTeamsList() {
           </div>
           <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;">
             ${saveBtn}
-            <button class="btn-decline" onclick="removeTeam('${t.id}')" style="padding:5px 10px;font-size:0.65rem;" title="Remove">✕</button>
+            <button class="btn-decline" onclick="removeTeam('${pmId(t.id)}')" style="padding:5px 10px;font-size:0.65rem;" title="Remove">✕</button>
           </div>
         </div>`;
     }).join('');
@@ -6740,7 +6754,7 @@ function profileRenderCourseDropdown() {
   const filtered = _sharedCourses.filter(c => !q || c.name.toLowerCase().includes(q)).slice(0, 8);
   if (filtered.length === 0) { drop.style.display = 'none'; return; }
   drop.innerHTML = filtered.map(c => `
-    <div class="ms-course-dropdown-item" onclick="document.getElementById('profileHomeCourse').value='${esc(c.name)}';document.getElementById('profileCourseDropdown').style.display='none';">
+    <div class="ms-course-dropdown-item" onclick="document.getElementById('profileHomeCourse').value='${pmId(c.name)}';document.getElementById('profileCourseDropdown').style.display='none';">
       <div class="ms-course-dropdown-name"><span class="ms-course-badge shared">🌐</span>${esc(c.name)}</div>
       <div class="ms-course-dropdown-meta">${c.holes===9?'9':'18'} holes · Par ${c.par}</div>
     </div>`).join('');

@@ -93,8 +93,8 @@ function tmScoreView(ROOT, flip){
     for(let i=lo;i<hi;i++){ if((smap[cL][i]||0)>0) lh.push(i+1); if((smap[cR][i]||0)>0) rh.push(i+1); }
     if(!lh.length && !rh.length) return 'No strokes given on these holes.';
     let s='';
-    if(lh.length) s+='<span style="color:var(--green);font-weight:700;">★</span> '+leftName+': '+lh.join(', ');
-    if(rh.length) s+=(s?'&nbsp;&nbsp;·&nbsp;&nbsp;':'')+'<span style="color:var(--red);font-weight:700;">★</span> '+rightName+': '+rh.join(', ');
+    if(lh.length) s+='<span style="color:var(--green);font-weight:700;">★</span> '+esc(leftName)+': '+lh.join(', ');
+    if(rh.length) s+=(s?'&nbsp;&nbsp;·&nbsp;&nbsp;':'')+'<span style="color:var(--red);font-weight:700;">★</span> '+esc(rightName)+': '+rh.join(', ');
     return s;
   };
   const fb=ROOT.querySelector('#tmfl_frontBody'), bb=ROOT.querySelector('#tmfl_backBody');
@@ -102,7 +102,7 @@ function tmScoreView(ROOT, flip){
     // 18-hole split view: Front 9 + Back 9, each its own table + note
     fb.innerHTML=tmBuildRows(ROOT, flip, 0, Math.min(9,nH));
     bb.innerHTML=tmBuildRows(ROOT, flip, 9, nH);
-    const setH=(id,name)=>{ const e=ROOT.querySelector('#'+id); if(e) e.innerHTML='SCORE<br><small>'+name+'</small>'; };
+    const setH=(id,name)=>{ const e=ROOT.querySelector('#'+id); if(e) e.innerHTML='SCORE<br><small>'+esc(name)+'</small>'; };
     setH('tmfl_f1h',leftName); setH('tmfl_f2h',rightName); setH('tmfl_b1h',leftName); setH('tmfl_b2h',rightName);
     const fn=ROOT.querySelector('#tmfl_frontNote'); if(fn) fn.innerHTML=strokeNote(0,Math.min(9,nH));
     const bn=ROOT.querySelector('#tmfl_backNote'); if(bn) bn.innerHTML=strokeNote(9,nH);
@@ -110,8 +110,8 @@ function tmScoreView(ROOT, flip){
     // single-table view (9 holes)
     const tb=ROOT.querySelector('.sc-table tbody'); if(tb) tb.innerHTML=tmBuildRows(ROOT, flip, 0, nH);
     const heads=ROOT.querySelectorAll('.sc-table thead th');
-    if(heads[2]) heads[2].innerHTML='SCORE<br><small>'+leftName+'</small>';
-    if(heads[3]) heads[3].innerHTML='SCORE<br><small>'+rightName+'</small>';
+    if(heads[2]) heads[2].innerHTML='SCORE<br><small>'+esc(leftName)+'</small>';
+    if(heads[3]) heads[3].innerHTML='SCORE<br><small>'+esc(rightName)+'</small>';
     const sn=ROOT.querySelector('.stroke-note'); if(sn) sn.innerHTML=strokeNote(0,nH);
   }
   // perspective buttons
@@ -149,7 +149,7 @@ function tmScoreView(ROOT, flip){
   const courseName=(window._tmView && window._tmView.courseName) || c.name || 'Course';
   if(ROOT.querySelector('.course-name')) ROOT.querySelector('.course-name').textContent=courseName;
   const hh=tmSideHcps();
-  const cm=ROOT.querySelector('.course-meta'); if(cm) cm.innerHTML=n+' HOLES · HCP '+hh.u+' vs '+hh.o+' · '+nm.u+' vs '+nm.o;
+  const cm=ROOT.querySelector('.course-meta'); if(cm) cm.innerHTML=n+' HOLES · HCP '+hh.u+' vs '+hh.o+' · '+esc(nm.u)+' vs '+esc(nm.o);
   // best score = lowest gross of the two teams
   const grU=(_tmScores.u||[]).reduce((a,b)=>a+(b||0),0), grO=(_tmScores.o||[]).reduce((a,b)=>a+(b||0),0);
   const bestNm=(grU>0&&grO>0)?(grU<grO?nm.u:(grU>grO?nm.o:'Even')):(grU>0?nm.u:(grO>0?nm.o:'–'));

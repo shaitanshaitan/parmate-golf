@@ -1040,7 +1040,7 @@ function renderTeamOverview(ROOT){
     var av=_avatarFor(p);
     var role=p.you?'You \u00b7 Captain':(p.guest?'Guest':('@'+((p.name||'').toLowerCase().replace(/\s+/g,''))));
     var hcp=(p.hcp!=null&&!isNaN(p.hcp))?Number(p.hcp).toFixed(1):'\u2014';
-    return '<div class="th-member"><div class="thm-avatar"><img src="'+av+'"></div><div class="thm-info"><div class="thm-name">'+(p.name||'Player')+'</div><div class="thm-role">'+role+'</div></div><div class="thm-hcp"><div class="thm-hcp-val">'+hcp+'</div><div class="thm-hcp-lbl">HCP</div></div></div>';
+    return '<div class="th-member"><div class="thm-avatar"><img src="'+av+'"></div><div class="thm-info"><div class="thm-name">'+esc(p.name||'Player')+'</div><div class="thm-role">'+role+'</div></div><div class="thm-hcp"><div class="thm-hcp-val">'+hcp+'</div><div class="thm-hcp-lbl">HCP</div></div></div>';
   }).join(''); }
   // stats from _savedRounds for this team
   var all=(typeof _savedRounds!=='undefined'?_savedRounds:[]);
@@ -1321,7 +1321,7 @@ function renderCreateTeam(ROOT){
     (typeof _buddies!=='undefined'?_buddies:[]).forEach(function(b,i){
       var av=b.avatarUrl||(b.avatarId&&AV[b.avatarId])||'icons/home-crown.png';
       var hcp=(b.hcp!=null)?Number(b.hcp).toFixed(1):'\u2014';
-      html+='<div class="buddy-chip" data-idx="'+i+'" onclick="toggleBuddy('+i+')"><div class="bc-avatar"><img src="'+av+'"></div><div class="bc-name">'+((b.name||'Buddy').split(' ')[0])+'</div><div class="bc-hcp"><span>HCP</span> '+hcp+'</div><div class="bc-check"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div></div>';
+      html+='<div class="buddy-chip" data-idx="'+i+'" onclick="toggleBuddy('+i+')"><div class="bc-avatar"><img src="'+av+'"></div><div class="bc-name">'+esc((b.name||'Buddy').split(' ')[0])+'</div><div class="bc-hcp"><span>HCP</span> '+hcp+'</div><div class="bc-check"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg></div></div>';
     });
     html+='<div class="add-guest-chip" onclick="openGuestModal()"><div class="ag-circle"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div><div class="bc-name">Add Guest</div></div>';
     car.innerHTML=html;
@@ -1432,7 +1432,7 @@ function renderNotifRow(n){
     +'<div class="notif-body"><div class="notif-title">'+esc2(m.title)+'</div>'
     +(m.sub?'<div class="notif-sub">'+esc2(m.sub)+'</div>':'')+'</div>'
     +(unread?'<span class="notif-dot"></span>':'')
-    +'<button class="notif-del" title="Delete" onclick="deleteNotif(\''+n._id+'\',event)">\u2715</button>'
+    +'<button class="notif-del" title="Delete" onclick="deleteNotif(\''+pmId(n._id)+'\',event)">\u2715</button>'
     +'</div>';
 }
 function renderBellRequest(r){
@@ -1445,8 +1445,8 @@ function renderBellRequest(r){
   return '<div class="bell-req-card">'
     +'<div class="bell-req-info"><div class="bell-req-name">'+esc2(r.fromName||'\u2014')+'</div><div class="bell-req-sub">'+sub+'</div></div>'
     +'<div class="bell-req-actions">'
-      +'<button class="bell-req-accept" title="Accept" onclick="acceptBuddyRequest(\''+r.id+'\')">\u2713</button>'
-      +'<button class="bell-req-decline" title="Decline" onclick="declineBuddyRequest(\''+r.id+'\')">\u2715</button>'
+      +'<button class="bell-req-accept" title="Accept" onclick="acceptBuddyRequest(\''+pmId(r.id)+'\')">\u2713</button>'
+      +'<button class="bell-req-decline" title="Decline" onclick="declineBuddyRequest(\''+pmId(r.id)+'\')">\u2715</button>'
     +'</div></div>';
 }
 function renderNotifList(ROOT){
@@ -1648,8 +1648,8 @@ function renderOpenGameCard(g){
     : '<span class="og-badge active">'+_t('og_badge_active')+'</span>';
   return '<div class="open-game-card">'
     +'<div class="og-btns">'
-      +'<button class="og-btn og-cancel" onclick="openGameCancel(\''+g.id+'\',\''+g.status+'\')">\u2715 '+_t('og_cancel')+'</button>'
-      +'<button class="og-btn og-continue" onclick="openGameContinue(\''+g.id+'\',\''+g.role+'\',\''+g.status+'\',\''+g.code+'\')">\u25B6 '+_t('og_continue')+'</button>'
+      +'<button class="og-btn og-cancel" onclick="openGameCancel(\''+pmId(g.id)+'\',\''+pmId(g.status)+'\')">\u2715 '+_t('og_cancel')+'</button>'
+      +'<button class="og-btn og-continue" onclick="openGameContinue(\''+pmId(g.id)+'\',\''+pmId(g.role)+'\',\''+pmId(g.status)+'\',\''+pmId(g.code)+'\')">\u25B6 '+_t('og_continue')+'</button>'
     +'</div>'
     +'<div class="og-info">'+badge
       +'<div class="og-title">'+esc2(title)+'</div>'
@@ -1716,8 +1716,8 @@ function renderMatches(ROOT){
       var vs=gross-par; var vsCol=vs>0?'var(--red)':(vs<0?'var(--green)':'var(--text-3)');
       var card=document.createElement('div'); card.className='round-card';
       card.innerHTML='<div class="round-left"><div class="round-date">'+_mDate(r.playedAt||r.date)+'</div>'+
-        '<div class="round-course">'+(r.courseName||'Course')+'</div>'+
-        '<div class="round-meta">'+(r.loopName||'')+' \u00b7 '+_ghHoles(r)+'H \u00b7 '+((r.team&&r.team.name)||r.teamName||'')+'</div>'+
+        '<div class="round-course">'+esc(r.courseName||'Course')+'</div>'+
+        '<div class="round-meta">'+esc(r.loopName||'')+' \u00b7 '+_ghHoles(r)+'H \u00b7 '+esc((r.team&&r.team.name)||r.teamName||'')+'</div>'+
         '<div class="round-format">'+(r.format||'')+'</div></div>'+
         '<div class="round-right"><div class="round-gross">'+(gross||'\u2013')+'</div><div class="round-par-label">Gross</div>'+
         '<div class="round-vspar" style="color:'+vsCol+';">'+(gross?(vs>0?'+'+vs:vs):'\u2013')+'</div><div class="round-vspar-label">vs Par</div></div>'+
@@ -1740,8 +1740,8 @@ function renderMatches(ROOT){
       var r=(_ensureMatchFields(m).result)||{}; var a=r.teamAWon||0,b=r.teamBWon||0; var o=_matchOutcome(m); var col=OC[o];
       var card=document.createElement('div'); card.className='round-card';
       card.innerHTML='<div class="round-left"><div class="round-date">'+_mDate(m.playedAt)+'</div>'+
-        '<div class="round-course">'+(m.courseName||'Course')+'</div>'+
-        '<div class="round-meta">'+(m.loopName||'')+' \u00b7 '+_ghHoles(m)+'H \u00b7 vs '+((m.teamB&&m.teamB.name)||'Opponent')+'</div>'+
+        '<div class="round-course">'+esc(m.courseName||'Course')+'</div>'+
+        '<div class="round-meta">'+esc(m.loopName||'')+' \u00b7 '+_ghHoles(m)+'H \u00b7 vs '+esc((m.teamB&&m.teamB.name)||'Opponent')+'</div>'+
         '<div class="round-format">'+(m.format||'')+' \u00b7 THCP '+((m.teamA&&m.teamA.hcp!=null)?m.teamA.hcp:'\u2013')+' vs '+((m.teamB&&m.teamB.hcp!=null)?m.teamB.hcp:'\u2013')+'</div></div>'+
         '<div class="round-right"><div class="round-gross" style="color:'+col+';">'+a+'\u2013'+b+'</div><div class="round-par-label">Result</div>'+
         '<div class="round-vspar" style="color:'+col+';">'+o+'</div><div class="round-vspar-label">Outcome</div></div>'+

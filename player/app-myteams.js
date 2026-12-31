@@ -49,7 +49,7 @@ function renderMyTeams(ROOT){
       others.forEach(function(t){
         var card=document.createElement('div'); card.className='team-card';
         card.innerHTML='<div class="team-avatars">'+_mtAvatars(t.players,'ta')+'</div>'+
-          '<div class="team-info"><div class="team-name">'+(t.teamName||'Team')+'</div>'+
+          '<div class="team-info"><div class="team-name">'+esc(t.teamName||'Team')+'</div>'+
           '<div class="team-meta">'+((t.players||[]).length)+' players</div></div>'+
           '<div class="team-chevron">\u203a</div>';
         card.onclick=function(){ _tmOpenTeam(t); };
