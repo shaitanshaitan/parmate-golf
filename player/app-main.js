@@ -6084,7 +6084,9 @@ async function openPublicProfile(buddyUid) {
 
     // Stats grid + buddies count + country (best-effort reads of their subcollections)
     const stats = await _loadPublicStats(buddyUid);
+    if (_viewingPublicUid !== buddyUid) return;   // another profile was opened meanwhile
     const setNum = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    _showPublicStats(stats.visible);
     setNum('pubBuddyCount', stats.buddies);
     setNum('pubStatDuo',     stats.duo);
     setNum('pubStatMatch',   stats.match);
@@ -6095,7 +6097,15 @@ async function openPublicProfile(buddyUid) {
   } catch(e) { showToast('Could not load profile: ' + e.message, 'error'); }
 }
 
+// v49: numbers for buddies, one line of text for everybody else.
+function _showPublicStats(visible) {
+  const ov = document.getElementById('publicProfileOverlay'); if (!ov) return;
+  ov.querySelectorAll('.pp-buddycount, .pp-grid').forEach(el => { el.style.display = visible ? '' : 'none'; });
+  const note = document.getElementById('pubStatsNote'); if (note) note.style.display = visible ? 'none' : '';
+}
+
 function _renderPublicProfileLoading() {
+  _showPublicStats(true); const _pn = document.getElementById('pubStatsNote'); if (_pn) _pn.style.display = 'none';
   const set = (id, v, html) => { const el = document.getElementById(id); if (el) { if (html) el.innerHTML = v; else el.textContent = v; } };
   set('pubProfileAvatar', '👤', true);
   const _cov = document.getElementById('pubProfileCover'); if (_cov) _cov.style.backgroundImage = '';
@@ -6106,9 +6116,11 @@ function _renderPublicProfileLoading() {
   if (btn) { btn.textContent = 'Loading…'; btn.className = 'btn-add-buddy sent'; btn.disabled = true; }
 }
 
-// Best-effort counts from a player's own subcollections (graceful 0s if rules block reads).
+// Counts from a player's own subcollections. v49: only buddies (and the player) may read these.
 async function _loadPublicStats(buddyUid) {
-  const stats = { duo:0, match:0, buddies:0, teams:0, country:'' };
+  const stats = { duo:0, match:0, buddies:0, teams:0, country:'', visible:false };
+  const me = window._fbAuth?.currentUser?.uid;
+  if (buddyUid !== me && !_buddies.find(b => b.uid === buddyUid)) return stats;
   const safe = p => p.catch(() => null);
   try {
     const [teamsS, buddiesS, roundsS] = await Promise.all([
@@ -6116,6 +6128,7 @@ async function _loadPublicStats(buddyUid) {
       safe(window._fbDb.collection('users').doc(buddyUid).collection('buddies').get()),
       safe(window._fbDb.collection('users').doc(buddyUid).collection('rounds').get())
     ]);
+    stats.visible = !!(teamsS || buddiesS || roundsS);
     if (teamsS)   stats.teams   = teamsS.size || 0;
     if (buddiesS) stats.buddies = buddiesS.size || 0;
     if (roundsS)  roundsS.forEach(doc => { const r = doc.data() || {}; if (r.isMatch || r.mode === 'match1v1') stats.match++; else stats.duo++; });   // v34: 1vs1 is a match
@@ -6284,39 +6297,55 @@ async function acceptBuddyRequest(reqId) {
   }
 
   try {
-    // Write buddy to OWN buddies collection only (can't write to other user's subcollection)
-    await window._fbDb.collection('users').doc(uid).collection('buddies').doc(req.fromUid).set({
-      name:     req.fromName,
-      hcp:      req.fromHcp ?? null,
-      avatarId: req.fromAvatar || null,
-      addedAt:  new Date().toISOString(),
-    });
-
-    // Reciprocal write: add OURSELVES to the requester's buddies immediately
-    // (rule permits a doc whose id == our uid). Makes the buddy two-sided at once;
-    // the notification below remains as a fallback/heal path.
+    // v49: first add OURSELVES to the requester's list. The rules allow that only when that player really
+    // asked us: reqId must point to a request to us in their own sentRequests.
+    let confirmed = false;
     try {
       await window._fbDb.collection('users').doc(req.fromUid).collection('buddies').doc(uid).set({
         name:     _profile.displayName || null,
         hcp:      _profile.hcpIndex ?? null,
         avatarId: _profile.avatarId || null,
         addedAt:  new Date().toISOString(),
+        reqId:    reqId,
       });
+      confirmed = true;
     } catch(e) { console.warn('reciprocal buddy write failed (falls back to notification):', e); }
 
-    // Notify the sender so they add us to their buddies on next load
-    // Include reqId so they can clean up their sentRequests doc
-    await window._fbDb.collection('users').doc(req.fromUid)
-      .collection('notifications').add({
-        type:      'buddy_accepted',
-        byUid:     uid,
-        byName:    _profile.displayName,
-        byAvatar:  _profile.avatarId || null,
-        byHcp:     _profile.hcpIndex ?? null,
-        reqId:     reqId,  // so sender can delete their sentRequests entry
-        at:        new Date().toISOString(),
-        read:      false,
-      });
+    // Tell the requester. Their app also uses this to complete the list and clean up their sentRequests.
+    try {
+      await window._fbDb.collection('users').doc(req.fromUid)
+        .collection('notifications').add({
+          type:      'buddy_accepted',
+          byUid:     uid,
+          byName:    _profile.displayName || null,
+          byAvatar:  _profile.avatarId || null,
+          byHcp:     _profile.hcpIndex ?? null,
+          reqId:     reqId,
+          at:        new Date().toISOString(),
+          read:      false,
+        });
+      confirmed = true;
+    } catch(e) {
+      console.warn('buddy_accepted notification failed:', e);
+      if (!confirmed && e.code !== 'permission-denied') throw e;   // offline or similar: keep the request
+    }
+
+    // Neither was allowed: the request was withdrawn (or never real). Clear it, add nobody.
+    if (!confirmed) {
+      await window._fbDb.collection('users').doc(uid).collection('buddyRequests').doc(reqId).delete();
+      _pendingRequests = _pendingRequests.filter(r => r.id !== reqId);
+      _refreshBuddyUI(); renderPendingRequests(); updateRequestBadge();
+      showToast(t('bell_req_withdrawn'), 'info');
+      return;
+    }
+
+    // Now add them to our own list.
+    await window._fbDb.collection('users').doc(uid).collection('buddies').doc(req.fromUid).set({
+      name:     req.fromName,
+      hcp:      req.fromHcp ?? null,
+      avatarId: req.fromAvatar || null,
+      addedAt:  new Date().toISOString(),
+    });
 
     // Delete the request
     await window._fbDb.collection('users').doc(uid).collection('buddyRequests').doc(reqId).delete();
@@ -6483,11 +6512,12 @@ async function createTeam() {
           type:      'added_to_team',
           teamName,
           teamType:  _currentTeamType,
+          byUid:     uid,
           byName:    _profile.displayName,
           byAvatar:  _profile.avatarId || null,
           at:        new Date().toISOString(),
           read:      false,
-        });
+        }).catch(e => console.warn('team notification not sent:', e && e.code));
     }
 
     _teams.push({ id: teamId, ...teamDoc });
@@ -6653,10 +6683,11 @@ async function _doRemoveTeam(teamId) {
           .collection('notifications').add({
             type:      'team_removed',
             teamName:  t.teamName,
+            byUid:     uid,
             removedBy: _profile?.displayName || 'A teammate',
             at:        new Date().toISOString(),
             read:      false,
-          });
+          }).catch(e => console.warn('team notification not sent:', e && e.code));
         // Also remove the team doc from each buddy's teams
         try {
           await window._fbDb.collection('users').doc(buddy.uid).collection('teams').doc(teamId).delete();
@@ -6705,10 +6736,10 @@ async function _doDeleteSavedTeam(savedId) {
         for (const buddy of buddies) {
           await window._fbDb.collection('users').doc(buddy.uid)
             .collection('notifications').add({
-              type: 'team_removed', teamName: profileTeam.teamName,
+              type: 'team_removed', teamName: profileTeam.teamName, byUid: uid,
               removedBy: _profile?.displayName || 'A teammate',
               at: new Date().toISOString(), read: false,
-            });
+            }).catch(e => console.warn('team notification not sent:', e && e.code));
           try { await window._fbDb.collection('users').doc(buddy.uid).collection('teams').doc(t.profileTeamId).delete(); } catch(e) {}
         }
         await window._fbDb.collection('users').doc(uid).collection('teams').doc(t.profileTeamId).delete();

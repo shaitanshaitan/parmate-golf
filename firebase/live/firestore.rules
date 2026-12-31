@@ -12,6 +12,8 @@ rules_version = '2';
 // Changed (26 Dec 2026): only organizers approved by Parmate (organizers/{email}) can start a group.
 // Changed (31 Dec 2026, security): shared courses: anyone adds, only Pro players and the admin change one,
 //   and course texts can't hold HTML; Pro and Mollie fields in a profile can't be changed by the player.
+// Changed (31 Dec 2026, buddies): rounds, teams and buddy lists are readable by buddies only; joining a buddy
+//   list needs a real request; notifications, chat and live 1vs1 only between buddies.
 // Everything else unchanged from your tightened ruleset.
 // Test in the Rules Playground before Publish.
 // ─────────────────────────────────────────────────────────────────────────
@@ -28,7 +30,8 @@ service cloud.firestore {
       return !exists(/databases/$(database)/documents/users/$(rcpt)/blocks/$(request.auth.uid));
     }
     function isBuddyOf(rcpt) {
-      return exists(/databases/$(database)/documents/users/$(request.auth.uid)/buddies/$(rcpt));
+      // The other player must have us in THEIR list; our own list proves nothing.
+      return exists(/databases/$(database)/documents/users/$(rcpt)/buddies/$(request.auth.uid));
     }
     function threadParts(tid) {
       return get(/databases/$(database)/documents/threads/$(tid)).data.participants;
@@ -58,25 +61,54 @@ service cloud.firestore {
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(planFields());
     }
 
-    match /users/{userId}/teams/{teamId} {
-      allow create: if request.auth != null && request.resource.data.buddyUid == request.auth.uid;
-      allow read:   if request.auth != null;
+    // ── Buddies (31 Dec 2026) ──────────────────────────────────────────────
+    // "Buddy of userId" = the signed-in player is in userId's OWN buddy list. Only userId can put someone
+    // there, or someone they sent a buddy request to (asked() below). So nobody can make themselves a buddy.
+    function inBuddyList(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)/buddies/$(request.auth.uid));
     }
+    // True when userId sent the signed-in player the buddy request with this id.
+    function asked(userId, reqId) {
+      return reqId is string && reqId.matches('[A-Za-z0-9_-]{1,64}')
+        && exists(/databases/$(database)/documents/users/$(userId)/sentRequests/$(reqId))
+        && get(/databases/$(database)/documents/users/$(userId)/sentRequests/$(reqId)).data.toUid == request.auth.uid;
+    }
+    function shortText(v) { return v == null || (v is string && v.size() <= 80); }
+
+    match /users/{userId}/teams/{teamId}   { allow read: if request.auth != null && inBuddyList(userId); }
+    match /users/{userId}/rounds/{roundId} { allow read: if request.auth != null && inBuddyList(userId); }
 
     match /users/{userId}/buddies/{buddyId} {
-      allow read: if request.auth != null;
-      allow create, delete: if request.auth != null && buddyId == request.auth.uid;
+      allow read:   if request.auth != null && inBuddyList(userId);
+      // Accepting a request puts us in the requester's list; removing a buddy takes us out of it.
+      allow create: if request.auth != null && buddyId == request.auth.uid
+        && asked(userId, request.resource.data.get('reqId', null));
+      allow delete: if request.auth != null && buddyId == request.auth.uid;
     }
-    match /users/{userId}/rounds/{roundId}  { allow read: if request.auth != null; }
 
     match /users/{userId}/buddyRequests/{reqId} {
       allow create: if request.auth != null
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.get('type', '') == 'buddy_request'
+        && request.resource.data.get('status', '') == 'pending'
+        && shortText(request.resource.data.get('fromName', null))
         && !exists(/databases/$(database)/documents/users/$(userId)/blocks/$(request.auth.uid));
+      allow delete: if request.auth != null && resource.data.fromUid == request.auth.uid;   // cancel a request
     }
 
+    // Notifications: from a buddy, or from a player who accepts a request. Always in the sender's own account.
     match /users/{userId}/notifications/{notifId} {
-      allow read, update: if request.auth != null && request.auth.uid == userId;
-      allow create:       if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['type', 'teamName', 'teamType', 'byUid', 'byName', 'byAvatar', 'byHcp',
+                                                 'removedBy', 'reqId', 'at', 'createdAt', 'read'])
+        && request.resource.data.get('byUid', request.auth.uid) == request.auth.uid
+        && request.resource.data.get('read', false) == false
+        && shortText(request.resource.data.get('byName', null))
+        && shortText(request.resource.data.get('teamName', null))
+        && shortText(request.resource.data.get('removedBy', null))
+        && !exists(/databases/$(database)/documents/users/$(userId)/blocks/$(request.auth.uid))
+        && ((request.resource.data.type in ['added_to_team', 'team_removed', 'buddy_accepted'] && inBuddyList(userId))
+            || (request.resource.data.type == 'buddy_accepted' && asked(userId, request.resource.data.get('reqId', null))));
     }
 
     // v33 privacy: the public profile is readable by every signed-in player,
@@ -206,8 +238,16 @@ service cloud.firestore {
         && threadId == request.resource.data.participants[0] + '_' + request.resource.data.participants[1]
         && isBuddyOf(other(request.resource.data.participants))
         && notBlockedBy(other(request.resource.data.participants));
+      // Who takes part never changes. Marking as read is always possible; a new message only between buddies.
       allow update: if request.auth != null
-        && request.auth.uid in resource.data.participants;
+        && request.auth.uid in resource.data.participants
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unread'])
+            || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unread', 'updatedAt', 'lastMessage'])
+                && request.resource.data.lastMessage.from == request.auth.uid
+                && request.resource.data.lastMessage.text is string
+                && request.resource.data.lastMessage.text.size() <= 280
+                && isBuddyOf(other(resource.data.participants))
+                && notBlockedBy(other(resource.data.participants))));
       allow delete: if false;
 
       match /messages/{msgId} {
@@ -219,6 +259,7 @@ service cloud.firestore {
           && request.resource.data.text is string
           && request.resource.data.text.size() >= 1
           && request.resource.data.text.size() <= 280
+          && isBuddyOf(other(threadParts(threadId)))
           && notBlockedBy(other(threadParts(threadId)));
         allow update, delete: if false;
       }

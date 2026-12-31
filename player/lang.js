@@ -281,6 +281,8 @@ const LANG = {
     pp_duo:                   'Rounds',
     pp_match:                 'Matches',
     pp_teams:                 'Teams',
+    pp_buddies_only:          'Rounds, matches and teams are visible to buddies',
+    bell_req_withdrawn:       'This request was withdrawn',
     // ── Keys used by data-i18n HTML attributes ──────────────────
     btn_calculate:       'Calculate Team Handicap',
     btn_signout:         'Sign Out',
@@ -612,6 +614,8 @@ const LANG = {
     pp_duo:                   'Rondes',
     pp_match:                 'Matches',
     pp_teams:                 'Teams',
+    pp_buddies_only:          'Rondes, matches en teams zijn zichtbaar voor Buddies',
+    bell_req_withdrawn:       'Dit verzoek is ingetrokken',
     // ── Keys used by data-i18n HTML attributes ──────────────────
     btn_calculate:       'Teamhandicap berekenen',
     btn_signout:         'Uitloggen',
