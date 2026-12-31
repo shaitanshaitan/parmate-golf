@@ -16,16 +16,16 @@
 //   MOLLIE_API_KEY, FIREBASE_SERVICE_ACCOUNT   (same as the other functions)
 
 const { createMollieClient } = require('@mollie/api-client');
-const admin = require('firebase-admin');
+const { initializeApp, getApps, cert } = require('firebase-admin/app');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const { getAuth } = require('firebase-admin/auth');
 
 const mollieClient = createMollieClient({ apiKey: process.env.MOLLIE_API_KEY });
 
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)),
-  });
+if (!getApps().length) {
+  initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
 }
-const db = admin.firestore();
+const db = getFirestore();
 
 // One paid year from a given start date (ISO string) → ISO date the access ends.
 function oneYearAfter(startIso) {
@@ -44,7 +44,7 @@ exports.handler = async function (event) {
     const { idToken } = JSON.parse(event.body || '{}');
     if (!idToken) return { statusCode: 400, body: JSON.stringify({ error: 'Missing idToken' }) };
 
-    const decoded = await admin.auth().verifyIdToken(idToken);
+    const decoded = await getAuth().verifyIdToken(idToken);
     const uid = decoded.uid;
 
     const profileRef = db.collection('users').doc(uid).collection('profile').doc('data');
@@ -90,7 +90,7 @@ exports.handler = async function (event) {
     await profileRef.set({
       proCancelled: true,
       proAutoRenew: false,
-      proCancelledAt: admin.firestore.FieldValue.serverTimestamp(),
+      proCancelledAt: FieldValue.serverTimestamp(),
       proEndsAt: proEndsAt.toISOString(),
     }, { merge: true });
 

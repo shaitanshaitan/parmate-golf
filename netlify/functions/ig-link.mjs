@@ -9,7 +9,8 @@
 // Counting never holds up a visitor: the redirect is sent first, the total is saved after it.
 //
 // Uses FIREBASE_SERVICE_ACCOUNT, the same variable as the Mollie functions.
-import admin from 'firebase-admin';
+import { initializeApp, getApps, cert } from 'firebase-admin/app';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 
 export const LINKS = { '/ig': ['bio', '/nl/'], '/ig-toernooi': ['tournament', '/nl/toernooien/'] };
 const BOT = /bot|crawl|spider|preview|facebookexternalhit|facebookcatalog|meta-external|whatsapp|curl|python|headless/i;
@@ -18,15 +19,15 @@ export const amsterdamDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA',
 export const isPerson = (req) => req.method === 'GET' && !BOT.test(req.headers.get('user-agent') || 'bot');
 
 function db() {
-  if (!admin.apps.length) {
-    admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
+  if (!getApps().length) {
+    initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
   }
-  return admin.firestore();
+  return getFirestore();
 }
 
 async function count(name) {
   await db().collection('growth_counts').doc(amsterdamDay())
-    .set({ [name]: admin.firestore.FieldValue.increment(1) }, { merge: true });
+    .set({ [name]: FieldValue.increment(1) }, { merge: true });
 }
 
 export default async function handler(req, context, countFn = count) {
