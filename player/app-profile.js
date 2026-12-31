@@ -208,6 +208,7 @@ async function _loadBuddyStatsInto(buddyUid, ROOT){
       safe(window._fbDb.collection('users').doc(buddyUid).collection('buddies').get())
     ]);
     var roundsS=res[0], teamsS=res[1], buddiesS=res[2];
+    if(!roundsS && !teamsS && !buddiesS) return;   // v49: not in this player's list (any more): the dashes stay
     var all=roundsS?roundsS.docs.map(function(d){ return Object.assign({id:d.id}, d.data()); }):[];
     var _st=pmRoundStats(all, buddyUid), rounds=_st.rounds, matches=_st.matches, wins=_st.wins;
     var teams=teamsS?teamsS.size:0;
