@@ -150,11 +150,19 @@ function png() {
   }
   ok(true, 'Robbie and Sanne in the same flight');
   await A.click('[data-edittime="f1"]'); await A.waitForSelector('#ftTime'); await A.fill('#ftTime', '10:05'); await A.click('[data-savetime="f1"]');
-  await A.waitForFunction(() => { const f = window.PMAdminState.flights.find(x => x._id === 'f1'); return f.time === '10:05' && f.customTime; });
-  ok(true, 'pencil gives flight 1 its own tee time');
+  await A.waitForFunction(() => { const S = window.PMAdminState, g = S.ev.interval || 10, f = n => S.flights.find(x => x.no === n);
+    return f(1).time === '10:05' && S.ev.firstTee === '10:05' && S.flights.every(x => x.time === window.PMCore.addMinutes('10:05', (x.no - 1) * g)); });
+  ok(true, 'pencil on flight 1: first tee 10:05, the other flights move along');
+  if (await A.evaluate(() => window.PMAdminState.flights.length >= 3)) {
+    await A.click('[data-edittime="f2"]'); await A.waitForSelector('#ftTime'); await A.fill('#ftTime', '10:30'); await A.click('[data-savetime="f2"]');
+    await A.waitForFunction(() => { const S = window.PMAdminState, g = S.ev.interval || 10, f = n => S.flights.find(x => x.no === n);
+      return f(2).time === '10:30' && f(1).time === '10:05' && f(3).time === window.PMCore.addMinutes('10:30', g); });
+    ok(true, 'pencil on flight 2: flight 3 moves along, flight 1 keeps its time');
+  }
   await A.waitForTimeout(150); await A.fill('#flGap', '12'); const tick = () => A.evaluate(() => window.PMModel.feed(window.PMAdminState.gid, window.PMAdminState.ev._id, 'info', 'a member does something')); await tick(); await A.waitForTimeout(120); await A.press('#flGap', 'Tab');
-  await A.waitForFunction(() => window.PMAdminState.flights.find(x => x._id === 'f2').time === '10:32' && window.PMAdminState.flights.find(x => x._id === 'f1').time === '10:05');
-  ok(true, 'minutes between flights retimes the others, flight 1 keeps its own time');
+  await A.waitForFunction(() => { const S = window.PMAdminState, fl = S.flights.slice().sort((a, b) => a.no - b.no);
+    return fl[0].time === '10:05' && fl.every((x, i) => i === 0 || x.customTime || x.time === window.PMCore.addMinutes(fl[i - 1].time, 12)); });
+  ok(true, 'minutes between flights: each flight without its own time starts 12 minutes after the one before');
   await A.click('#fPub'); await A.waitForSelector('#simReal');
   await A.click('a[href="#flights"]'); await A.waitForSelector('#fUnpub'); await A.click('#fUnpub');
   await A.waitForSelector('li.dragitem'); await A.waitForSelector('#fPub');

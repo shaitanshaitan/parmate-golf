@@ -246,12 +246,27 @@
       ops.push({ type: 'update', path: E(gid, eid), data: { status: 'done', concludedAt: D.now(), reopenedAt: null } });
       return D.batch(ops);
     },
-    setFlightTime: function (gid, eid, fid, time) { return D.update(E(gid, eid) + '/flights/' + fid, { time: time, customTime: true }); },
-    /** First tee or interval changed: recompute the times of flights that have no time of their own. */
+    /** Change one flight's tee time (pencil). The flights after it move along, each the minutes between flights later;
+     *  the flights before it keep their time. Flight 1 also sets the first tee. Shotgun: only that flight changes. */
+    setFlightTime: function (gid, ev, flights, fid, time) {
+      var f = flights.filter(function (x) { return x._id === fid; })[0]; if (!f) return Promise.resolve();
+      if (ev.startType === 'shotgun') return D.update(E(gid, ev._id) + '/flights/' + fid, { time: time, customTime: true });
+      var gap = ev.interval || 10, ops = [];
+      flights.forEach(function (x) {
+        if (x.no < f.no) return;
+        ops.push({ type: 'update', path: E(gid, ev._id) + '/flights/' + x._id, data: { time: C.addMinutes(time, (x.no - f.no) * gap), customTime: f.no > 1 && x.no === f.no } });
+      });
+      if (f.no === 1) ops.push({ type: 'update', path: E(gid, ev._id), data: { firstTee: time } });
+      return D.batch(ops);
+    },
+    /** First tee or interval changed: every flight without a time of its own starts the minutes between flights
+     *  after the flight before it, so the order always holds. A flight with its own time (pencil) keeps it. */
     retime: function (gid, ev, flights) {
-      var ops = flights.filter(function (f) { return !f.customTime; }).map(function (f) {
-        var t = ev.startType === 'shotgun' ? ev.firstTee : C.addMinutes(ev.firstTee, (f.no - 1) * (ev.interval || 10));
-        return { type: 'update', path: E(gid, ev._id) + '/flights/' + f._id, data: { time: t } };
+      var gap = ev.interval || 10, prev = null, ops = [];
+      flights.slice().sort(function (a, b) { return a.no - b.no; }).forEach(function (f) {
+        var t = f.customTime ? f.time : ev.startType === 'shotgun' ? ev.firstTee : prev == null ? ev.firstTee : C.addMinutes(prev, gap);
+        if (t !== f.time) ops.push({ type: 'update', path: E(gid, ev._id) + '/flights/' + f._id, data: { time: t } });
+        prev = t;
       });
       return ops.length ? D.batch(ops) : Promise.resolve();
     },
