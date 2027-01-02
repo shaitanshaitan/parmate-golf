@@ -752,7 +752,7 @@
       (S.flights.length ? '' : '<div class="note">Flights are drawn at random from the players who are in. Afterwards you can drag a name to another flight.</div>') +
       requestsBox(ev, ins, editable) +
       '<div class="grid">' + cards + '</div>' +
-      (S.flights.length ? '<p class="muted small" style="margin:0">Tee times fill in from the first tee and the minutes between flights. Use the pencil to give one flight a different time; the other flights keep theirs.</p>' +
+      (S.flights.length ? '<p class="muted small" style="margin:0">Tee times fill in from the first tee and the minutes between flights. Use the pencil to change the time of a flight: the flights after it move along with the same minutes between them, the flights before it keep theirs.</p>' +
         '<p class="muted small" style="margin:0">No scorer is set here: on the day, a player in each flight offers to score in the app, and any flight member can take over.</p>' : ''));
   }
   /** Requests come to the admin in person (e.g. "can I go out first?"); only the admin notes them. */
@@ -839,7 +839,7 @@
     document.querySelectorAll('[data-edittime]').forEach(function (b) { b.onclick = function () { S.editTime = b.dataset.edittime; render(); setTimeout(function () { var i = $('#ftTime'); if (i) i.focus(); }, 30); }; });
     document.querySelectorAll('[data-savetime]').forEach(function (b) { b.onclick = function () {
       var v = $('#ftTime').value; if (!v) return;
-      M.setFlightTime(gid, S.ev._id, b.dataset.savetime, v).then(function () { S.editTime = null; clean('ftTime'); U.toast('Tee time changed'); }).catch(U.fail);
+      M.setFlightTime(gid, S.ev, S.flights, b.dataset.savetime, v).then(function () { S.editTime = null; clean('ftTime'); U.toast(S.ev.startType === 'shotgun' ? 'Tee time changed' : 'Tee time changed; the flights after it moved along'); }).catch(U.fail);
     }; });
     if ($('#rqGo')) $('#rqGo').onclick = function () {
       var id = $('#rqWho').value; if (!id) return U.toast('Choose a player first', true);
